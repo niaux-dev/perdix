@@ -1,0 +1,7 @@
+# Perdix generation config (milestone 1)
+text_provider: template     # template (offline); acp / api come in milestone 3
+figures:
+  line: 1                   # number of line plots
+tables: 1                   # number of numeric tables
+raster_dpi: 150             # dpi of the PNG figures used in the raster variant
+build_pdf: true             # run latexmk to produce paper_vector.pdf and paper_raster.pdf
