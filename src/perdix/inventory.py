@@ -12,7 +12,6 @@ from perdix.tables.registry import TABLE_GENERATORS
 
 # Planned in PLAN.md; move an entry out of here when its generator is registered.
 PLANNED_PLOTS = {
-    "band": "line(s) with a shaded uncertainty band",
     "bar": "bar chart, vertical or horizontal, grouped or stacked, category labels",
     "contour": "contour lines or filled contours, e.g. 68/95% CL regions",
     "matrix": "annotated matrix (correlation / confusion), numbers printed in the cells",
