@@ -1,0 +1,267 @@
+"""Build the Perdix gallery site (GitHub Pages) from the examples the CI tests exported.
+
+The tests write their checked bundles to $PERDIX_GALLERY_DIR/<category>/<kind>/ (see
+tests/kind_checks.py); CI uploads that folder as the `gallery` artifact, and the Pages job
+runs this script on it:
+
+    python tools/build_gallery.py --gallery gallery/ --out _site/ \
+        --commit "$GITHUB_SHA" --run-url "$RUN_URL"
+
+The page lists every generator category (plots now, tables and more later) with its kinds
+taken from the generator registries, so a kind without exported examples still shows up.
+A new category = one entry in `categories()` and an export call in its tests.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+from perdix.inventory import PLANNED_PLOTS, PLANNED_STYLES
+from perdix.plots.registry import all_plot_generators
+from perdix.tables.registry import TABLE_GENERATORS
+
+ASSETS = Path(__file__).resolve().parent.parent / "site" / "assets"
+REPO = "https://github.com/niaux-dev/perdix"
+
+
+def categories() -> list[dict]:
+    """Every gallery category with its kinds, from the generator registries."""
+    return [
+        {"id": "plots", "title": "Plots",
+         "blurb": "Single figures with their truth: the exact plotted data, the plot spec, "
+                  "a vector PDF and a PNG. Command: <code>perdix plot --kind &lt;kind&gt;</code>.",
+         "kinds": [{"kind": g.kind, "description": g.description, "data": g.data_format,
+                    "styles": list(g.styles)} for g in all_plot_generators()],
+         "planned": dict(PLANNED_PLOTS),
+         "styles_planned": dict(PLANNED_STYLES)},
+        {"id": "tables", "title": "Tables",
+         "blurb": "Single tables with their truth: cells as printed, raw values, LaTeX source "
+                  "and a cropped PDF/PNG. Command: <code>perdix table --kind &lt;kind&gt;</code>.",
+         "kinds": [{"kind": t.kind, "description": t.description, "data": "", "styles": []}
+                   for t in TABLE_GENERATORS.values()],
+         "planned": {}, "styles_planned": {}},
+    ]
+
+
+def _example(bundle: Path, rel_root: str) -> dict | None:
+    truth = json.loads((bundle / "truth.json").read_text())
+    item = truth.get("figure") or truth.get("table") or {}
+    files = item.get("files", {})
+    if "raster" not in files:
+        return None
+    links = {"PNG": files["raster"]}
+    if "vector" in files:
+        links["PDF"] = files["vector"]
+    for label, key in (("data", "data"), ("spec", "spec"), ("LaTeX", "latex")):
+        if key in item:
+            links[label] = item[key]
+    links["truth"] = "truth.json"
+    return {"seed": truth.get("seed"), "img": f"{rel_root}/{files['raster']}",
+            "links": {k: f"{rel_root}/{v}" for k, v in links.items()},
+            "choices": item.get("style_choices", {})}
+
+
+def collect(gallery: Path, out: Path) -> dict:
+    """Copy exported bundles into the site; return {category: {kind: {test, examples}}}."""
+    found: dict = {}
+    if not gallery.is_dir():
+        return found
+    for cat_dir in sorted(p for p in gallery.iterdir() if p.is_dir()):
+        for kind_dir in sorted(p for p in cat_dir.iterdir() if p.is_dir()):
+            src = json.loads((kind_dir / "source.json").read_text())
+            examples = []
+            for name in src["examples"]:
+                dest = out / "examples" / cat_dir.name / kind_dir.name / name
+                shutil.copytree(kind_dir / name, dest, dirs_exist_ok=True)
+                ex = _example(dest, f"examples/{cat_dir.name}/{kind_dir.name}/{name}")
+                if ex:
+                    examples.append(ex)
+            found.setdefault(cat_dir.name, {})[kind_dir.name] = {"test": src["test"],
+                                                                  "examples": examples}
+    return found
+
+
+def _e(s) -> str:
+    return html.escape(str(s))
+
+
+def _kind_card(cat: dict, k: dict, got: dict | None) -> str:
+    kind = k["kind"]
+    chips = "".join(f'<span class="chip">{_e(s)}</span>' for s in k["styles"])
+    chips += "".join(f'<span class="chip planned" title="planned: {_e(v)}">{_e(s)}</span>'
+                     for s, v in cat["styles_planned"].items())
+    meta = f'<p class="data"><span>saved data</span> {_e(k["data"])}</p>' if k["data"] else ""
+    if got and got["examples"]:
+        test = got["test"]
+        shots = []
+        for ex in got["examples"]:
+            links = " ".join(f'<a href="{_e(v)}">{_e(lbl)}</a>' for lbl, v in ex["links"].items())
+            tip = "; ".join(f"{a}: {b}" for a, b in ex["choices"].items()) if isinstance(
+                ex["choices"], dict) else ""
+            shots.append(
+                f'<figure><a class="shot" href="{_e(ex["img"])}" title="{_e(tip)}">'
+                f'<img loading="lazy" src="{_e(ex["img"])}" alt="{_e(kind)} example, seed {_e(ex["seed"])}"></a>'
+                f'<figcaption><span class="seed">seed {_e(ex["seed"])}</span>{links}</figcaption></figure>')
+        body = (f'<div class="shots">{"".join(shots)}</div>'
+                f'<p class="source">Examples are the outputs checked by '
+                f'<a href="{REPO}/blob/main/{_e(test)}"><code>{_e(test)}</code></a> in CI.</p>')
+        status = f'<span class="count">{len(got["examples"])} examples</span>'
+    else:
+        body = '<p class="empty">No CI examples exported for this kind yet.</p>'
+        status = '<span class="count none">no examples yet</span>'
+    return (f'<article class="kind" id="{_e(cat["id"])}-{_e(kind)}">'
+            f'<header><h3><code>{_e(kind)}</code></h3>{status}<div class="chips">{chips}</div></header>'
+            f'<p class="desc">{_e(k["description"])}</p>{meta}{body}</article>')
+
+
+def render(found: dict, commit: str, run_url: str) -> str:
+    cats = categories()
+    nav, sections = [], []
+    total_kinds = total_ex = 0
+    for cat in cats:
+        got = found.get(cat["id"], {})
+        n_ex = sum(len(v["examples"]) for v in got.values())
+        total_kinds += len(cat["kinds"])
+        total_ex += n_ex
+        kinds_nav = "".join(f'<a href="#{cat["id"]}-{_e(k["kind"])}">{_e(k["kind"])}</a>'
+                            for k in cat["kinds"])
+        nav.append(f'<div class="navcat"><a class="navtitle" href="#{cat["id"]}">{_e(cat["title"])}'
+                   f' <span>{len(cat["kinds"])}</span></a><div class="navkinds">{kinds_nav}</div></div>')
+        cards = "".join(_kind_card(cat, k, got.get(k["kind"])) for k in cat["kinds"])
+        planned = ""
+        if cat["planned"]:
+            planned = "<h4>Planned</h4><ul class='planned'>" + "".join(
+                f"<li><code>{_e(k)}</code> {_e(v)}</li>" for k, v in cat["planned"].items()) + "</ul>"
+        sections.append(
+            f'<section class="category" id="{cat["id"]}"><div class="cathead"><h2>{_e(cat["title"])}</h2>'
+            f'<span class="catcount">{len(cat["kinds"])} kinds · {n_ex} CI examples</span></div>'
+            f'<p class="blurb">{cat["blurb"]}</p>{cards}{planned}</section>')
+    built = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    short = commit[:7] if commit else "local"
+    commit_link = f'<a href="{REPO}/commit/{_e(commit)}">{_e(short)}</a>' if commit else short
+    run_link = f' · <a href="{_e(run_url)}">CI run</a>' if run_url else ""
+    return TEMPLATE.format(nav="".join(nav), sections="".join(sections), kinds=total_kinds,
+                           examples=total_ex, ncat=len(cats), built=built,
+                           commit=commit_link, run=run_link, repo=REPO)
+
+
+def build(gallery: Path, out: Path, commit: str = "", run_url: str = "") -> Path:
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(ASSETS, out / "assets", dirs_exist_ok=True)
+    found = collect(gallery, out)
+    (out / "index.html").write_text(render(found, commit, run_url))
+    (out / ".nojekyll").write_text("")
+    return out / "index.html"
+
+
+TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perdix · generator gallery</title>
+<link rel="icon" href="assets/perdix-icon.svg" type="image/svg+xml">
+<style>
+:root {{ --ink:#282C30; --muted:#5F676F; --line:#D9DDE1; --accent:#F57816; --paper:#FFFFFF;
+        --card:#F6F7F8; --mono:"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }}
+@media (prefers-color-scheme: dark) {{
+  :root {{ --ink:#F1F3F5; --muted:#AAB4BE; --line:#2A2F36; --accent:#FF891C; --paper:#101318; --card:#171B21; }}
+}}
+* {{ box-sizing:border-box; }}
+body {{ margin:0; background:var(--paper); color:var(--ink);
+       font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
+a {{ color:inherit; text-decoration-color:var(--accent); text-underline-offset:2px; }}
+code {{ font-family:var(--mono); font-size:.92em; }}
+.top {{ border-bottom:1px solid var(--line); }}
+.top .inner {{ max-width:1240px; margin:0 auto; padding:28px 24px 22px; display:flex; gap:28px; align-items:center; flex-wrap:wrap; }}
+.top img {{ height:150px; width:auto; display:block; }}
+.top h1 {{ margin:0 0 6px; font-size:28px; font-weight:600; letter-spacing:.01em; }}
+.top p {{ margin:0; color:var(--muted); max-width:640px; }}
+.stats {{ display:flex; gap:22px; margin-top:14px; font-family:var(--mono); font-size:13px; color:var(--muted); }}
+.stats b {{ color:var(--ink); font-size:20px; display:block; font-weight:500; }}
+.stats .rule {{ width:28px; height:2px; background:var(--accent); align-self:center; }}
+.layout {{ max-width:1240px; margin:0 auto; padding:0 24px; display:grid; grid-template-columns:200px 1fr; gap:32px; }}
+nav {{ position:sticky; top:0; align-self:start; padding:24px 0; max-height:100vh; overflow:auto; font-size:13px; }}
+.navcat {{ margin-bottom:18px; }}
+.navtitle {{ display:block; font-weight:600; text-decoration:none; margin-bottom:4px; }}
+.navtitle span {{ font-family:var(--mono); color:var(--muted); font-weight:400; }}
+.navkinds a {{ display:block; font-family:var(--mono); color:var(--muted); text-decoration:none; padding:1px 0 1px 10px; border-left:1px solid var(--line); }}
+.navkinds a:hover {{ color:var(--ink); border-left-color:var(--accent); }}
+main {{ padding:24px 0 60px; min-width:0; }}
+.cathead {{ display:flex; align-items:baseline; gap:14px; border-bottom:2px solid var(--ink); padding-bottom:6px; }}
+.cathead h2 {{ margin:0; font-size:22px; }}
+.catcount {{ font-family:var(--mono); font-size:13px; color:var(--muted); }}
+.blurb {{ color:var(--muted); margin:10px 0 18px; }}
+.category {{ margin-bottom:44px; }}
+.kind {{ background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 18px; margin-bottom:16px; }}
+.kind header {{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; }}
+.kind h3 {{ margin:0; font-size:17px; }}
+.kind h3 code {{ border-left:3px solid var(--accent); padding-left:8px; font-size:16px; }}
+.count {{ font-family:var(--mono); font-size:12px; color:var(--muted); }}
+.count.none {{ color:var(--accent); }}
+.chips {{ margin-left:auto; display:flex; gap:6px; }}
+.chip {{ font-family:var(--mono); font-size:11px; border:1px solid var(--ink); border-radius:99px; padding:1px 8px; }}
+.chip.planned {{ border-style:dashed; color:var(--muted); border-color:var(--muted); }}
+.desc {{ margin:8px 0 4px; }}
+.data {{ margin:0 0 12px; font-size:13px; color:var(--muted); }}
+.data span {{ font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; margin-right:6px; }}
+.shots {{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; }}
+@media (max-width:1000px) {{ .shots {{ grid-template-columns:repeat(3, minmax(0,1fr)); }} .layout {{ grid-template-columns:1fr; }} nav {{ display:none; }} }}
+@media (max-width:600px) {{ .shots {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
+figure {{ margin:0; }}
+.shot {{ display:flex; align-items:center; justify-content:center; background:#fff; border:1px solid var(--line); border-radius:4px; aspect-ratio:4/3; overflow:hidden; }}
+.shot:hover {{ border-color:var(--accent); }}
+.shot img {{ max-width:100%; max-height:100%; display:block; }}
+figcaption {{ font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:4px; display:flex; flex-wrap:wrap; gap:2px 8px; }}
+figcaption .seed {{ color:var(--ink); }}
+.source, .empty {{ font-size:12px; color:var(--muted); margin:10px 0 0; }}
+.planned li {{ color:var(--muted); }}
+footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:12px; font-family:var(--mono); }}
+footer .inner {{ max-width:1240px; margin:0 auto; padding:16px 24px; }}
+</style>
+</head>
+<body>
+<div class="top"><div class="inner">
+  <picture>
+    <source srcset="assets/perdix-logo-dark.svg" media="(prefers-color-scheme: dark)">
+    <img src="assets/perdix-logo-light.svg" alt="Perdix · Daedalus generation">
+  </picture>
+  <div>
+    <h1>Generator gallery</h1>
+    <p>What Perdix can generate today, category by category, with five examples per kind.
+       Every example is an output of that kind's CI test, rebuilt on each merge to main,
+       so the page shows exactly what the tests checked.</p>
+    <div class="stats"><div><b>{ncat}</b>categories</div><div><b>{kinds}</b>generator kinds</div>
+      <div><b>{examples}</b>CI examples</div><span class="rule"></span>
+      <div><a href="{repo}">niaux-dev/perdix</a><br><a href="{repo}/blob/main/docs/generators.md">inventory</a></div></div>
+  </div>
+</div></div>
+<div class="layout">
+<nav>{nav}</nav>
+<main>{sections}</main>
+</div>
+<footer><div class="inner">DAEDALUS · PERDIX — built {built} from {commit}{run}</div></footer>
+</body>
+</html>
+"""
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--gallery", type=Path, default=Path("gallery"),
+                    help="folder the tests exported to (PERDIX_GALLERY_DIR)")
+    ap.add_argument("--out", type=Path, default=Path("_site"))
+    ap.add_argument("--commit", default="")
+    ap.add_argument("--run-url", default="")
+    args = ap.parse_args(argv)
+    print(build(args.gallery, args.out, args.commit, args.run_url))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

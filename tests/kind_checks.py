@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +19,23 @@ from perdix.truth.manifest import to_jsonable
 
 FACT_KEYS = {"id", "kind", "subject", "statements", "abstract", "caption", "quoted"}
 
+# CI sets PERDIX_GALLERY_DIR; the first GALLERY_EXAMPLES bundles each kind's test checked are
+# copied there, and the Pages workflow builds the gallery site from them (tools/build_gallery.py).
+GALLERY_EXAMPLES = 5
+
+
+def export_to_gallery(category: str, kind: str, bundles: list[Path], test: str) -> None:
+    root = os.environ.get("PERDIX_GALLERY_DIR")
+    if not root:
+        return
+    dest = Path(root) / category / kind
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True)
+    for b in bundles[:GALLERY_EXAMPLES]:
+        shutil.copytree(b, dest / b.name)
+    (dest / "source.json").write_text(json.dumps(
+        {"test": test, "examples": [b.name for b in bundles[:GALLERY_EXAMPLES]]}, indent=2) + "\n")
+
 
 def load_data(path: Path) -> dict:
     if path.suffix == ".csv":
@@ -29,9 +48,10 @@ def load_data(path: Path) -> dict:
 def check_plot_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list[tuple]:
     """Generic checks; returns [(spec, data, facts)] for kind-specific checks."""
     gen = get_plot_generator(kind)
-    out = []
+    out, bundles = [], []
     for seed in seeds:
         bundle = generate_plot(seed, kind, tmp_path / f"s{seed}")
+        bundles.append(bundle)
         fig = json.loads((bundle / "truth.json").read_text())["figure"]
         assert fig["kind"] == kind
         assert fig["data"].endswith("." + gen.file_format)
@@ -67,4 +87,7 @@ def check_plot_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list[tuple]:
     for q in gen.facts(spec, data)["quoted"]:
         assert q in text
     assert "Figure 1" in text
+
+    # every check above passed: these bundles are the kind's gallery examples
+    export_to_gallery("plots", kind, bundles, f"tests/test_plot_{kind}.py")
     return out
