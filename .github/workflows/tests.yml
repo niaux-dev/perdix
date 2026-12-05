@@ -48,6 +48,8 @@ jobs:
         env:
           PERDIX_GALLERY_DIR: ${{ github.workspace }}/gallery
         run: pytest -q -rs
+      - name: Every generator's test exported 5 gallery examples
+        run: python tools/build_gallery.py --strict --gallery gallery/ --out /tmp/site-check/
       - name: Upload the gallery examples the tests checked
         uses: actions/upload-artifact@v4
         with:
@@ -97,7 +99,7 @@ jobs:
           path: gallery/
       - name: Build the site from the tests' outputs
         run: >
-          python tools/build_gallery.py --gallery gallery/ --out _site/
+          python tools/build_gallery.py --strict --gallery gallery/ --out _site/
           --commit "$GITHUB_SHA"
           --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - uses: actions/configure-pages@v5

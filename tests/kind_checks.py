@@ -12,9 +12,10 @@ import numpy as np
 
 from perdix.config import Config
 from perdix.generate import generate
-from perdix.items import generate_plot
+from perdix.items import generate_plot, generate_table
 from perdix.plots.registry import get_plot_generator
 from perdix.rng import Streams
+from perdix.tables.registry import get_table_generator
 from perdix.truth.manifest import to_jsonable
 
 FACT_KEYS = {"id", "kind", "subject", "statements", "abstract", "caption", "quoted"}
@@ -90,4 +91,46 @@ def check_plot_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list[tuple]:
 
     # every check above passed: these bundles are the kind's gallery examples
     export_to_gallery("plots", kind, bundles, f"tests/test_plot_{kind}.py")
+    return out
+
+
+def check_table_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list:
+    """Generic checks for a table kind; returns [TableSpec] for kind-specific checks.
+
+    Builds the cropped PDF + PNG when latexmk and pdftoppm are there (CI's latex job), and
+    only then exports the bundles to the gallery (it shows the PNGs)."""
+    gen = get_table_generator(kind)
+    build = bool(shutil.which("latexmk") and shutil.which("pdftoppm"))
+    out, bundles = [], []
+    for seed in seeds:
+        bundle = generate_table(seed, tmp_path / f"s{seed}", kind=kind, build=build)
+        bundles.append(bundle)
+        truth = json.loads((bundle / "truth.json").read_text())
+        tab_entry = truth["table"]
+        assert truth["schema"] == "perdix/table/1" and tab_entry["kind"] == kind
+
+        # the saved truth is exactly what the generator produced
+        tab = gen.make("tab01", Streams(seed).get("tab01/data"))
+        with (bundle / tab_entry["data"]).open() as fh:
+            rows = list(csv.reader(fh))
+        assert rows[0] == [c.header for c in tab.columns]
+        assert rows[1:] == tab.cells
+        assert json.loads((bundle / tab_entry["spec"]).read_text()) == json.loads(json.dumps(tab.to_dict()))
+        latex = (bundle / tab_entry["latex"]).read_text()
+        for row in tab.cells:
+            assert row[0] in latex
+        if build:
+            files = tab_entry["files"]
+            assert (bundle / files["vector"]).read_bytes()[:5] == b"%PDF-"
+            assert (bundle / files["raster"]).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+        out.append(tab)
+
+    # same seed -> identical truth
+    a = generate_table(3, tmp_path / "det_a", kind=kind, build=False)
+    b = generate_table(3, tmp_path / "det_b", kind=kind, build=False)
+    for rel in ("data/tab01.csv", "specs/tab01.json", "latex/tables/tab01.tex"):
+        assert (a / rel).read_bytes() == (b / rel).read_bytes(), rel
+
+    if build:
+        export_to_gallery("tables", kind, bundles, f"tests/test_table_{kind}.py")
     return out

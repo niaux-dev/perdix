@@ -42,14 +42,16 @@ The list of available and planned generators is in [docs/generators.md](docs/gen
 
 The [generator gallery](https://niaux-dev.github.io/perdix/) shows every generator kind, by
 category (plots now, tables and more later), with five examples each. The examples are the
-bundles the kind's CI test checked: with `PERDIX_GALLERY_DIR` set, `tests/kind_checks.py`
-copies the first five into `<dir>/<category>/<kind>/`, CI uploads them as the `gallery`
-artifact, and on every push to main the `pages` job builds the site with
-`tools/build_gallery.py` and deploys it. To build it locally:
+bundles the kind's CI test checked: every generator has a `tests/test_plot_<kind>.py` or
+`tests/test_table_<kind>.py` (a test enforces this), and with `PERDIX_GALLERY_DIR` set,
+`tests/kind_checks.py` copies the first five checked bundles into `<dir>/<category>/<kind>/`.
+CI fails if any registered kind exported fewer than five (`build_gallery.py --strict`),
+uploads them as the `gallery` artifact, and on every push to main the `pages` job builds
+the site and deploys it. Tables need `latexmk` and `pdftoppm` for their PNGs. Locally:
 
 ```bash
-PERDIX_GALLERY_DIR=$PWD/gallery pytest -q tests/test_plot_*.py
-python tools/build_gallery.py --gallery gallery/ --out _site/   # open _site/index.html
+PERDIX_GALLERY_DIR=$PWD/gallery pytest -q
+python tools/build_gallery.py --strict --gallery gallery/ --out _site/   # open _site/index.html
 ```
 
 Each paper lands in `out/paper_<seed>/`:
