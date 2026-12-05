@@ -1,0 +1,16 @@
+import numpy as np
+
+from kind_checks import check_plot_kind
+
+
+def test_band(tmp_path):
+    for spec, data, facts in check_plot_kind("band", tmp_path):
+        x = data["x"]
+        assert np.all(np.diff(x) > 0)
+        lo_lim, hi_lim = spec.y.lim
+        for s in spec.series:
+            c, lo, hi = data[s.name], data[f"{s.name}:lo"], data[f"{s.name}:hi"]
+            assert len(c) == len(lo) == len(hi) == len(x)
+            assert np.all(lo <= c) and np.all(c <= hi)               # band encloses the curve
+            assert np.all(lo >= lo_lim) and np.all(hi <= hi_lim)
+        assert ("points" in data) == facts["has_points"]
