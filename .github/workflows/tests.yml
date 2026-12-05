@@ -1,0 +1,62 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  latex:
+    name: papers with LaTeX (vector + raster PDFs)
+    runs-on: ubuntu-latest
+    env:
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install TeX and poppler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexmk texlive-latex-recommended \
+            texlive-latex-extra texlive-fonts-recommended lmodern poppler-utils
+      - run: pip install -e ".[dev]"
+      - name: pytest (including the PDF tests)
+        run: pytest -q -rs
+      - name: Inventory is current
+        run: perdix list --markdown | diff - docs/generators.md
+      - name: Sample corpus
+        run: |
+          perdix generate --seed 1 --n 3 --out out/
+          for k in $(python -c "from perdix.plots.registry import all_plot_generators as a; print(' '.join(g.kind for g in a()))"); do
+            perdix plot --kind "$k" --seed 1 --out out/
+          done
+          perdix table --seed 1 --out out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-bundles
+          path: out/
+          retention-days: 14

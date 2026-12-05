@@ -18,6 +18,20 @@ def write_json(path: Path, obj) -> None:
     path.write_text(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
 
 
+def to_jsonable(obj):
+    """numpy arrays / scalars -> lists / floats, recursively (values kept exactly)."""
+    import numpy as np
+    if isinstance(obj, dict):
+        return {str(k): to_jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [to_jsonable(v) for v in obj]
+    if isinstance(obj, np.ndarray):
+        return to_jsonable(obj.tolist())
+    if isinstance(obj, np.generic):
+        return obj.item()
+    return obj
+
+
 def write_columns_csv(path: Path, columns: dict) -> None:
     """Columns of equal length -> CSV. Floats written with repr(), i.e. exactly."""
     names = list(columns)

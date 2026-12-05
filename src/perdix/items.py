@@ -23,7 +23,7 @@ from perdix.plots.styles.base import get_style
 from perdix.rng import Streams
 from perdix.tables.registry import get_table_generator
 from perdix.tables.render_latex import table_to_latex
-from perdix.truth.manifest import sha256, write_columns_csv, write_json, write_rows_csv
+from perdix.truth.manifest import sha256, to_jsonable, write_columns_csv, write_json, write_rows_csv
 
 PLOT_SCHEMA = "perdix/plot/1"
 TABLE_SCHEMA = "perdix/table/1"
@@ -38,13 +38,17 @@ def build_figure(bundle: Path, fid: str, number: int, kind: str, streams: Stream
     if style_name not in gen.styles:
         raise ValueError(f"style {style_name!r} cannot draw {kind!r} (supports {gen.styles})")
     spec, data = gen.make(fid, streams.get(f"{fid}/data"))
-    write_columns_csv(bundle / "data" / f"{fid}.csv", data)
+    data_file = f"data/{fid}.{gen.file_format}"
+    if gen.file_format == "csv":
+        write_columns_csv(bundle / data_file, data)
+    else:
+        write_json(bundle / data_file, to_jsonable(data))
     write_json(bundle / "specs" / f"{fid}.json", spec.to_dict())
     style = get_style(style_name)
     choices = style.render(spec, data, streams.get(f"{fid}/style"), bundle / "figures" / fid, dpi)
     entry = {"id": fid, "number": number, "label": f"fig:{fid}", "kind": spec.kind,
              "style": style.name, "style_choices": choices,
-             "spec": f"specs/{fid}.json", "data": f"data/{fid}.csv",
+             "spec": f"specs/{fid}.json", "data": data_file,
              "files": {"vector": f"figures/{fid}.pdf", "raster": f"figures/{fid}.png"}}
     return spec, data, entry
 

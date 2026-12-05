@@ -1,8 +1,16 @@
-"""Plain matplotlib style (first style)."""
+"""Plain matplotlib style (first style).
+
+The common part (figure, fonts, palette, grid, axes, legend, saving) lives here; each plot
+kind has a drawer in perdix/plots/styles/matplotlib/kinds/<kind>.py, registered with
+`@drawer("<kind>")` and loaded automatically.
+"""
 
 from __future__ import annotations
 
+import importlib
+import pkgutil
 from pathlib import Path
+from typing import Callable
 
 import matplotlib
 
@@ -21,6 +29,25 @@ PALETTES = {
 MARKERS = ["o", "s", "^", "v", "D", None]
 LINESTYLES = ["-", "--", "-.", ":"]
 
+# drawer(fig, ax, spec, data, rng, ctx) -> legend settings ({"loc", "frameon"}) or None.
+# ctx has "colors" (the palette) and "choices" (dict the drawer adds its random choices to).
+Drawer = Callable[..., "dict | None"]
+DRAWERS: dict[str, Drawer] = {}
+
+
+def drawer(kind: str):
+    def deco(fn: Drawer) -> Drawer:
+        DRAWERS[kind] = fn
+        return fn
+    return deco
+
+
+def _load_drawers() -> None:
+    from perdix.plots.styles.matplotlib import kinds
+    for mod in pkgutil.iter_modules(kinds.__path__):
+        if not mod.name.startswith("_"):
+            importlib.import_module(f"perdix.plots.styles.matplotlib.kinds.{mod.name}")
+
 
 @register
 class MatplotlibStyle(FigureStyle):
@@ -28,38 +55,33 @@ class MatplotlibStyle(FigureStyle):
 
     def render(self, spec: PlotSpec, data: dict[str, np.ndarray], rng: np.random.Generator,
                out_stem: Path, dpi: int) -> dict:
-        if spec.kind != "line":
+        _load_drawers()
+        if spec.kind not in DRAWERS:
             raise NotImplementedError(f"matplotlib style: kind {spec.kind!r} not implemented yet")
 
         palette = str(rng.choice(list(PALETTES)))
         fontsize = float(rng.choice([8, 9, 10, 11]))
         grid = bool(rng.random() < 0.5)
-        vary_linestyle = bool(rng.random() < 0.4)
-        marker = MARKERS[int(rng.integers(len(MARKERS)))]
-        legend_frame = bool(rng.random() < 0.7)
+        choices = {"palette": palette, "fontsize": fontsize, "grid": grid}
+        ctx = {"colors": PALETTES[palette], "choices": choices}
 
-        choices = {"palette": palette, "fontsize": fontsize, "grid": grid, "marker": marker,
-                   "vary_linestyle": vary_linestyle, "legend_frame": legend_frame, "series": []}
         with plt.rc_context({"font.size": fontsize, "font.family": "DejaVu Sans"}):
             fig, ax = plt.subplots(figsize=spec.figsize)
-            for i, s in enumerate(spec.series):
-                color = PALETTES[palette][i % len(PALETTES[palette])]
-                ls = LINESTYLES[i % len(LINESTYLES)] if vary_linestyle else "-"
-                ax.plot(data["x"], data[s.name], color=color, linestyle=ls, marker=marker,
-                        markersize=4, linewidth=1.5, label=s.name)
-                choices["series"].append({"name": s.name, "color": matplotlib.colors.to_hex(color),
-                                          "linestyle": ls})
-            ax.set_xscale(spec.x.scale)
-            ax.set_yscale(spec.y.scale)
-            ax.set_xlim(*spec.x.lim)
-            ax.set_ylim(*spec.y.lim)
-            ax.set_xlabel(spec.x.label)
-            ax.set_ylabel(spec.y.label)
+            legend = DRAWERS[spec.kind](fig, ax, spec, data, rng, ctx)
+            if spec.x is not None:
+                ax.set_xscale(spec.x.scale)
+                ax.set_xlim(*spec.x.lim)
+                ax.set_xlabel(spec.x.label)
+            if spec.y is not None:
+                ax.set_yscale(spec.y.scale)
+                ax.set_ylim(*spec.y.lim)
+                ax.set_ylabel(spec.y.label)
             if spec.title:
                 ax.set_title(spec.title)
-            if grid:
+            if grid and spec.x is not None:
                 ax.grid(True, alpha=0.3)
-            ax.legend(loc=spec.legend_loc, frameon=legend_frame)
+            if legend is not None:
+                ax.legend(**legend)
             fig.tight_layout()
             fig.savefig(out_stem.with_suffix(".pdf"), metadata={"CreationDate": None})
             fig.savefig(out_stem.with_suffix(".png"), dpi=dpi, metadata={"Software": None})

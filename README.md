@@ -1,4 +1,6 @@
-# Perdix 
+# Perdix
+
+[![tests](https://github.com/niaux-dev/perdix/actions/workflows/tests.yml/badge.svg)](https://github.com/niaux-dev/perdix/actions/workflows/tests.yml)
 
 Perdix is Daedalus's nephew and apprentice, and the most inventive figure in the myth. 
 He's credited with inventing the saw, which he modelled on a fish's spine, and the compass for drawing circles. 
@@ -46,3 +48,17 @@ Each paper lands in `out/paper_<seed>/`:
 | `figures/figNN.pdf`, `.png` | rendered figures |
 | `latex/` | `main_vector.tex`, `main_raster.tex`, table sources |
 | `paper_vector.pdf`, `paper_raster.pdf` | the two paper variants |
+
+## Adding a plot kind
+
+1. `src/perdix/plots/kinds/<kind>.py`: a generator `make(fig_id, rng) -> (PlotSpec, data)` and a
+   `facts(spec, data)` function (what the text may say, with the quoted numbers), registered
+   with `@register_plot(...)`. Modules in that folder are loaded automatically.
+2. `src/perdix/plots/styles/matplotlib/kinds/<kind>.py`: the drawer, registered with `@drawer("<kind>")`.
+3. `tests/test_plot_<kind>.py`: call `check_plot_kind("<kind>", tmp_path)` (saved data is exact,
+   files are valid, same seed gives the same bytes, works inside a paper) plus checks for the kind.
+4. Remove the kind from `PLANNED_PLOTS` in `src/perdix/inventory.py` and run
+   `perdix list --markdown > docs/generators.md`.
+
+CI (`.github/workflows/tests.yml`) runs the tests on Python 3.10-3.13, and once more with
+LaTeX installed so the PDF tests run too; it uploads a small sample corpus as an artifact.
