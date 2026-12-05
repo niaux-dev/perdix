@@ -7,21 +7,15 @@ from pathlib import Path
 
 from perdix import MANIFEST_SCHEMA, __version__
 from perdix.config import Config
+from perdix.items import build_figure, build_table
 from perdix.paper.assemble import assemble
 from perdix.paper.build import build_pdf
-from perdix.plots.line import make_line_plot
-from perdix.plots.styles import matplotlib as _mpl_style  # noqa: F401  (registers the style)
-from perdix.plots.styles.base import get_style
 from perdix.rng import Streams
-from perdix.tables.numeric import make_table
-from perdix.tables.render_latex import table_to_latex
 from perdix.text.blocks import plain
 from perdix.text.brief import build_brief
 from perdix.text.providers.base import get_provider
 from perdix.text.topics import draw_topic
-from perdix.truth.manifest import sha256, write_columns_csv, write_json, write_rows_csv
-
-PLOT_MAKERS = {"line": make_line_plot}
+from perdix.truth.manifest import sha256, write_json
 
 
 def generate(seed: int, config: Config, out_root: Path) -> Path:
@@ -36,34 +30,19 @@ def generate(seed: int, config: Config, out_root: Path) -> Path:
     figures, fig_entries = [], []
     n = 0
     for kind, count in config.figures.items():
-        if kind not in PLOT_MAKERS:
-            raise NotImplementedError(f"plot kind {kind!r} not implemented yet")
         for _ in range(count):
             n += 1
-            fid = f"fig{n:02d}"
-            spec, data = PLOT_MAKERS[kind](fid, rng.get(f"{fid}/data"))
-            write_columns_csv(bundle / "data" / f"{fid}.csv", data)
-            write_json(bundle / "specs" / f"{fid}.json", spec.to_dict())
-            style = get_style("matplotlib")
-            choices = style.render(spec, data, rng.get(f"{fid}/style"),
-                                   bundle / "figures" / fid, config.raster_dpi)
+            spec, data, entry = build_figure(bundle, f"fig{n:02d}", n, kind, rng,
+                                             "matplotlib", config.raster_dpi)
             figures.append((spec, data))
-            fig_entries.append({"id": fid, "number": n, "label": f"fig:{fid}", "kind": spec.kind,
-                                "style": style.name, "style_choices": choices,
-                                "spec": f"specs/{fid}.json", "data": f"data/{fid}.csv",
-                                "files": {"vector": f"figures/{fid}.pdf", "raster": f"figures/{fid}.png"}})
+            fig_entries.append(entry)
 
     # --- tables
     tables, tab_entries = [], []
     for i in range(1, config.tables + 1):
-        tid = f"tab{i:02d}"
-        tab = make_table(tid, rng.get(f"{tid}/data"))
-        write_rows_csv(bundle / "data" / f"{tid}.csv", [c.header for c in tab.columns], tab.cells)
-        write_json(bundle / "specs" / f"{tid}.json", tab.to_dict())
-        (bundle / "latex" / "tables" / f"{tid}.tex").write_text(table_to_latex(tab))
+        tab, entry = build_table(bundle, f"tab{i:02d}", i, rng)
         tables.append(tab)
-        tab_entries.append({"id": tid, "number": i, "label": f"tab:{tid}",
-                            "spec": f"specs/{tid}.json", "data": f"data/{tid}.csv"})
+        tab_entries.append(entry)
 
     # --- text from the content brief
     brief = build_brief(topic, figures, tables)

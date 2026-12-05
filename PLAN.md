@@ -220,6 +220,14 @@ Scores are reported per element, per paper, and aggregated over a corpus, split 
 variant (vector vs raster vs dpi vs scanned) and by figure style, so we can see where accuracy is lost.
 The main score is the data: how closely the extracted numbers reproduce the saved truth.
 
+## 6b. Standalone items and inventory (added 2026-12-05)
+- `perdix plot` and `perdix table` generate one figure or one table with its truth
+  (`truth.json`, schemas `perdix/plot/1` and `perdix/table/1`), without a paper, so
+  extractors can be built per element type. The paper pipeline calls the same code.
+- Plot kinds register in `perdix.plots.registry`; `perdix list` and `docs/generators.md`
+  keep the inventory of available and planned generators. Adding a kind = one module with
+  `@register_plot` + moving it out of the planned list.
+
 ## 7. Milestones
 1. Skeleton package, seeded RNG, config, manifest schema, `perdix generate` producing template text + one line plot + one table → LaTeX → both PDFs.
 2. All seven plot types (matplotlib style) and table variations; determinism tests.

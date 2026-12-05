@@ -6,6 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
+from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
 
 SERIES_NAMES = [
@@ -16,6 +17,12 @@ SERIES_NAMES = [
 LEGEND_LOCS = ["best", "upper right", "upper left", "lower right", "lower left"]
 
 
+@register_plot(
+    "line",
+    description="1-4 line series (optionally with markers) over 8-40 x points; "
+                "linear or log axes; detector quantities with units",
+    data_format="CSV, column x plus one column per series (exact plotted values)",
+)
 def make_line_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str, np.ndarray]]:
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]
     qy = Y_QUANTITIES[rng.integers(len(Y_QUANTITIES))]
