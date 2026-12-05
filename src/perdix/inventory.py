@@ -12,7 +12,6 @@ from perdix.tables.registry import TABLE_GENERATORS
 
 # Planned in PLAN.md; move an entry out of here when its generator is registered.
 PLANNED_PLOTS = {
-    "scatter": "x/y point clouds, 20 to a few thousand points",
     "hist1d": "1D histogram, filled or step",
     "hist_stacked": "stacked 1D histogram, 2-6 components with legend",
     "hist2d": "2D histogram with colour map and colour bar",
