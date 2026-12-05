@@ -12,7 +12,6 @@ from perdix.tables.registry import TABLE_GENERATORS
 
 # Planned in PLAN.md; move an entry out of here when its generator is registered.
 PLANNED_PLOTS = {
-    "profile": "profile histogram: mean of y per x bin with error bars",
     "twin_y": "two quantities on a left and a right y axis",
     "multipanel": "grid of 2-4 panels with a shared x axis",
 }
