@@ -51,7 +51,8 @@ class TemplateProvider(TextProvider):
         blocks.append(TextBlock("section", "Introduction"))
         blocks.append(TextBlock("paragraph", f"{pick(INTRO)} {pick(INTRO2)}"))
 
-        blocks.append(TextBlock("section", "Detector layout"))
+        if brief["tables"]:
+            blocks.append(TextBlock("section", "Detector layout"))
         for tab in brief["tables"]:
             cols = ", ".join(tab["columns"][:-1]) + (" and " if len(tab["columns"]) > 1 else "") + tab["columns"][-1]
             blocks.append(TextBlock("paragraph",
@@ -61,7 +62,8 @@ class TemplateProvider(TextProvider):
                 f"Main parameters of the {t['subsystem']} layout, listed per {tab['row_label'].lower()}.",
                 target=tab["id"]))
 
-        blocks.append(TextBlock("section", "Results"))
+        if brief["figures"]:
+            blocks.append(TextBlock("section", "Results"))
         for f in brief["figures"]:
             names = [s["name"] for s in f["series"]]
             who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]

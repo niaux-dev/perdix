@@ -20,8 +20,20 @@ pip install -e ".[dev]"
 perdix generate --seed 42 --config configs/default.yaml --out out/
 perdix generate --seed 1 --n 100 --out out/     # a corpus, seeds 1..100
 perdix generate --seed 42 --no-pdf               # truth + LaTeX only
+perdix plot --kind line --seed 42 --out out/      # one figure + truth, no paper
+perdix table --seed 42 --out out/                 # one table + truth (cropped PDF/PNG)
+perdix list                                       # what generators exist
 pytest
 ```
+
+Single figures and tables (`perdix plot`, `perdix table`) use the same code as the paper
+pipeline, so they are the building blocks for plot-only and table-only extractors. Each writes
+`plot_<kind>_<seed>/` or `table_<kind>_<seed>/` with the data, spec, rendered files and a
+`truth.json`. The same seed gives the same item as figure 1 / table 1 of that seed's paper.
+A paper can also leave out figures (`figures: {}`) or tables (`tables: 0`) in the config.
+
+The list of available and planned generators is in [docs/generators.md](docs/generators.md)
+(regenerate with `perdix list --markdown > docs/generators.md`; a test fails if it is stale).
 
 Each paper lands in `out/paper_<seed>/`:
 
