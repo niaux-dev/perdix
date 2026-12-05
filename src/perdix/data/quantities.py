@@ -50,3 +50,13 @@ TABLE_QUANTITIES = [
     Quantity("power density", "P", "mW/cm2", 10.0, 500.0),
     Quantity("number of modules", "N_mod", "", 10.0, 5000.0),
 ]
+
+# Quantities that are typically histogrammed
+HIST_QUANTITIES = [
+    Quantity("invariant mass", "m", "GeV", 60.0, 140.0),
+    Quantity("cluster energy", "E", "GeV", 0.0, 100.0),
+    Quantity("hit residual", "residual", "um", -60.0, 60.0),
+    Quantity("hit time", "t", "ns", -5.0, 25.0),
+    Quantity("track chi2/ndf", "chi2/ndf", "", 0.0, 5.0),
+    Quantity("deposited charge", "Q", "ke", 0.0, 60.0),
+]
