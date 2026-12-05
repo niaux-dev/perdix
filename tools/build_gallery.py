@@ -27,6 +27,7 @@ from perdix.tables.registry import TABLE_GENERATORS
 
 ASSETS = Path(__file__).resolve().parent.parent / "site" / "assets"
 REPO = "https://github.com/niaux-dev/perdix"
+EXAMPLES = 5  # per kind; tests/kind_checks.py exports this many (GALLERY_EXAMPLES)
 
 
 def categories() -> list[dict]:
@@ -42,7 +43,9 @@ def categories() -> list[dict]:
         {"id": "tables", "title": "Tables",
          "blurb": "Single tables with their truth: cells as printed, raw values, LaTeX source "
                   "and a cropped PDF/PNG. Command: <code>perdix table --kind &lt;kind&gt;</code>.",
-         "kinds": [{"kind": t.kind, "description": t.description, "data": "", "styles": []}
+         "kinds": [{"kind": t.kind, "description": t.description,
+                    "data": "CSV: header + cells as printed; spec JSON with raw values, errors "
+                            "and quantities; LaTeX (booktabs) source", "styles": ["latex"]}
                    for t in TABLE_GENERATORS.values()],
          "planned": {}, "styles_planned": {}},
     ]
@@ -119,6 +122,15 @@ def _kind_card(cat: dict, k: dict, got: dict | None) -> str:
             f'<p class="desc">{_e(k["description"])}</p>{meta}{body}</article>')
 
 
+def _logo() -> str:
+    """The Perdix lockups from the Daedalus logo pack, inlined so they show wherever the page is served."""
+    def svg(theme):
+        text = (ASSETS / f"perdix-logo-{theme}.svg").read_text()
+        return text[text.index("<svg"):].replace(
+            "<svg ", '<svg role="img" aria-label="Perdix, Daedalus generation" ', 1)
+    return f'<div class="logo light">{svg("light")}</div><div class="logo dark">{svg("dark")}</div>'
+
+
 def render(found: dict, commit: str, run_url: str) -> str:
     cats = categories()
     nav, sections = [], []
@@ -139,21 +151,37 @@ def render(found: dict, commit: str, run_url: str) -> str:
                 f"<li><code>{_e(k)}</code> {_e(v)}</li>" for k, v in cat["planned"].items()) + "</ul>"
         sections.append(
             f'<section class="category" id="{cat["id"]}"><div class="cathead"><h2>{_e(cat["title"])}</h2>'
-            f'<span class="catcount">{len(cat["kinds"])} kinds · {n_ex} CI examples</span></div>'
+            f'<span class="catcount">{len(cat["kinds"])} kind{"s" if len(cat["kinds"]) != 1 else ""} · {n_ex} CI examples</span></div>'
             f'<p class="blurb">{cat["blurb"]}</p>{cards}{planned}</section>')
     built = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     short = commit[:7] if commit else "local"
     commit_link = f'<a href="{REPO}/commit/{_e(commit)}">{_e(short)}</a>' if commit else short
     run_link = f' · <a href="{_e(run_url)}">CI run</a>' if run_url else ""
-    return TEMPLATE.format(nav="".join(nav), sections="".join(sections), kinds=total_kinds,
+    return TEMPLATE.format(logo=_logo(), nav="".join(nav), sections="".join(sections), kinds=total_kinds,
                            examples=total_ex, ncat=len(cats), built=built,
                            commit=commit_link, run=run_link, repo=REPO)
 
 
-def build(gallery: Path, out: Path, commit: str = "", run_url: str = "") -> Path:
+def missing(found: dict) -> list[str]:
+    """Registered kinds without EXAMPLES gallery examples, as 'category/kind (n)'."""
+    out = []
+    for cat in categories():
+        for k in cat["kinds"]:
+            n = len(found.get(cat["id"], {}).get(k["kind"], {}).get("examples", []))
+            if n < EXAMPLES:
+                out.append(f"{cat['id']}/{k['kind']} ({n})")
+    return out
+
+
+def build(gallery: Path, out: Path, commit: str = "", run_url: str = "", strict: bool = False) -> Path:
+    """Write the site; with strict, fail unless every registered kind has EXAMPLES examples."""
+    found = collect(gallery, out)
+    gaps = missing(found)
+    if strict and gaps:
+        raise SystemExit("gallery incomplete, these kinds' tests exported fewer than "
+                         f"{EXAMPLES} examples: " + ", ".join(gaps))
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ASSETS, out / "assets", dirs_exist_ok=True)
-    found = collect(gallery, out)
     (out / "index.html").write_text(render(found, commit, run_url))
     (out / ".nojekyll").write_text("")
     return out / "index.html"
@@ -179,7 +207,9 @@ a {{ color:inherit; text-decoration-color:var(--accent); text-underline-offset:2
 code {{ font-family:var(--mono); font-size:.92em; }}
 .top {{ border-bottom:1px solid var(--line); }}
 .top .inner {{ max-width:1240px; margin:0 auto; padding:28px 24px 22px; display:flex; gap:28px; align-items:center; flex-wrap:wrap; }}
-.top img {{ height:150px; width:auto; display:block; }}
+.logo svg {{ height:150px; width:auto; display:block; }}
+.logo.dark {{ display:none; }}
+@media (prefers-color-scheme: dark) {{ .logo.light {{ display:none; }} .logo.dark {{ display:block; }} }}
 .top h1 {{ margin:0 0 6px; font-size:28px; font-weight:600; letter-spacing:.01em; }}
 .top p {{ margin:0; color:var(--muted); max-width:640px; }}
 .stats {{ display:flex; gap:22px; margin-top:14px; font-family:var(--mono); font-size:13px; color:var(--muted); }}
@@ -227,10 +257,7 @@ footer .inner {{ max-width:1240px; margin:0 auto; padding:16px 24px; }}
 </head>
 <body>
 <div class="top"><div class="inner">
-  <picture>
-    <source srcset="assets/perdix-logo-dark.svg" media="(prefers-color-scheme: dark)">
-    <img src="assets/perdix-logo-light.svg" alt="Perdix · Daedalus generation">
-  </picture>
+  {logo}
   <div>
     <h1>Generator gallery</h1>
     <p>What Perdix can generate today, category by category, with five examples per kind.
@@ -258,8 +285,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("_site"))
     ap.add_argument("--commit", default="")
     ap.add_argument("--run-url", default="")
+    ap.add_argument("--strict", action="store_true",
+                    help=f"fail unless every registered kind has {EXAMPLES} examples (CI)")
     args = ap.parse_args(argv)
-    print(build(args.gallery, args.out, args.commit, args.run_url))
+    print(build(args.gallery, args.out, args.commit, args.run_url, args.strict))
     return 0
 
 
