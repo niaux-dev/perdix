@@ -1,6 +1,7 @@
 # Perdix
 
 [![tests](https://github.com/niaux-dev/perdix/actions/workflows/tests.yml/badge.svg)](https://github.com/niaux-dev/perdix/actions/workflows/tests.yml)
+[![gallery](https://img.shields.io/badge/gallery-niaux--dev.github.io%2Fperdix-F57816)](https://niaux-dev.github.io/perdix/)
 
 Perdix is Daedalus's nephew and apprentice, and the most inventive figure in the myth. 
 He's credited with inventing the saw, which he modelled on a fish's spine, and the compass for drawing circles. 
@@ -36,6 +37,20 @@ A paper can also leave out figures (`figures: {}`) or tables (`tables: 0`) in th
 
 The list of available and planned generators is in [docs/generators.md](docs/generators.md)
 (regenerate with `perdix list --markdown > docs/generators.md`; a test fails if it is stale).
+
+### Gallery
+
+The [generator gallery](https://niaux-dev.github.io/perdix/) shows every generator kind, by
+category (plots now, tables and more later), with five examples each. The examples are the
+bundles the kind's CI test checked: with `PERDIX_GALLERY_DIR` set, `tests/kind_checks.py`
+copies the first five into `<dir>/<category>/<kind>/`, CI uploads them as the `gallery`
+artifact, and on every push to main the `pages` job builds the site with
+`tools/build_gallery.py` and deploys it. To build it locally:
+
+```bash
+PERDIX_GALLERY_DIR=$PWD/gallery pytest -q tests/test_plot_*.py
+python tools/build_gallery.py --gallery gallery/ --out _site/   # open _site/index.html
+```
 
 Each paper lands in `out/paper_<seed>/`:
 
