@@ -1,0 +1,48 @@
+\documentclass[<< fontsize >>pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{textcomp}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\pdftrailerid{}
+\graphicspath{{../figures/}}
+\DeclareGraphicsExtensions{.<< ext >>}
+
+\title{<< title >>}
+\author{Perdix generator}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+<< abstract >>
+\end{abstract}
+
+<% for item in body -%>
+<% if item.kind == "section" -%>
+\section{<< item.text >>}
+<% elif item.kind == "paragraph" -%>
+<< item.text >>
+
+<% elif item.kind == "figure" -%>
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.75\linewidth]{<< item.file >>}
+  \caption{<< item.caption >>}
+  \label{<< item.label >>}
+\end{figure}
+
+<% elif item.kind == "table" -%>
+\begin{table}[htbp]
+  \centering
+  \caption{<< item.caption >>}
+  \label{<< item.label >>}
+  \input{<< item.file >>}
+\end{table}
+
+<% endif -%>
+<% endfor -%>
+\end{document}
