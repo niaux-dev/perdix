@@ -31,15 +31,28 @@ LINESTYLES = ["-", "--", "-.", ":"]
 
 # drawer(fig, ax, spec, data, rng, ctx) -> legend settings ({"loc", "frameon"}) or None.
 # ctx has "colors" (the palette) and "choices" (dict the drawer adds its random choices to).
+# A drawer registered with manages_axes=True gets ax=None and creates and labels its own
+# axes (ratio pads, twin axes, panel grids); the common code then only saves the figure.
 Drawer = Callable[..., "dict | None"]
 DRAWERS: dict[str, Drawer] = {}
+MANAGES_AXES: set[str] = set()
 
 
-def drawer(kind: str):
+def drawer(kind: str, manages_axes: bool = False):
     def deco(fn: Drawer) -> Drawer:
         DRAWERS[kind] = fn
+        if manages_axes:
+            MANAGES_AXES.add(kind)
         return fn
     return deco
+
+
+def apply_axis(ax, axis, which: str, label: bool = True) -> None:
+    """Apply an AxisSpec (scale, limits, label) to the x or y axis of `ax`."""
+    getattr(ax, f"set_{which}scale")(axis.scale)
+    getattr(ax, f"set_{which}lim")(*axis.lim)
+    if label:
+        getattr(ax, f"set_{which}label")(axis.label)
 
 
 def _load_drawers() -> None:
@@ -66,6 +79,14 @@ class MatplotlibStyle(FigureStyle):
         ctx = {"colors": PALETTES[palette], "choices": choices}
 
         with plt.rc_context({"font.size": fontsize, "font.family": "DejaVu Sans"}):
+            if spec.kind in MANAGES_AXES:
+                fig = plt.figure(figsize=spec.figsize)
+                DRAWERS[spec.kind](fig, None, spec, data, rng, ctx)
+                if not ctx.get("no_tight_layout"):
+                    fig.tight_layout()
+                self._save(fig, out_stem, dpi, ctx)
+                plt.close(fig)
+                return choices
             fig, ax = plt.subplots(figsize=spec.figsize)
             legend = DRAWERS[spec.kind](fig, ax, spec, data, rng, ctx)
             if spec.x is not None:
@@ -83,8 +104,12 @@ class MatplotlibStyle(FigureStyle):
             if legend is not None:
                 ax.legend(**legend)
             fig.tight_layout()
-            extra = {"bbox_inches": "tight"} if ctx.get("bbox_tight") else {}  # legends outside the axes
-            fig.savefig(out_stem.with_suffix(".pdf"), metadata={"CreationDate": None}, **extra)
-            fig.savefig(out_stem.with_suffix(".png"), dpi=dpi, metadata={"Software": None}, **extra)
+            self._save(fig, out_stem, dpi, ctx)
             plt.close(fig)
         return choices
+
+    @staticmethod
+    def _save(fig, out_stem: Path, dpi: int, ctx: dict) -> None:
+        extra = {"bbox_inches": "tight"} if ctx.get("bbox_tight") else {}  # legends outside the axes
+        fig.savefig(out_stem.with_suffix(".pdf"), metadata={"CreationDate": None}, **extra)
+        fig.savefig(out_stem.with_suffix(".png"), dpi=dpi, metadata={"Software": None}, **extra)
