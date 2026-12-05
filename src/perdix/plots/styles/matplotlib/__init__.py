@@ -78,7 +78,7 @@ class MatplotlibStyle(FigureStyle):
                 ax.set_ylabel(spec.y.label)
             if spec.title:
                 ax.set_title(spec.title)
-            if grid and spec.x is not None:
+            if grid and spec.x is not None and not ctx.get("no_grid"):
                 ax.grid(True, alpha=0.3)
             if legend is not None:
                 ax.legend(**legend)
