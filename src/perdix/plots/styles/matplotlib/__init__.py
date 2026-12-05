@@ -83,7 +83,8 @@ class MatplotlibStyle(FigureStyle):
             if legend is not None:
                 ax.legend(**legend)
             fig.tight_layout()
-            fig.savefig(out_stem.with_suffix(".pdf"), metadata={"CreationDate": None})
-            fig.savefig(out_stem.with_suffix(".png"), dpi=dpi, metadata={"Software": None})
+            extra = {"bbox_inches": "tight"} if ctx.get("bbox_tight") else {}  # legends outside the axes
+            fig.savefig(out_stem.with_suffix(".pdf"), metadata={"CreationDate": None}, **extra)
+            fig.savefig(out_stem.with_suffix(".png"), dpi=dpi, metadata={"Software": None}, **extra)
             plt.close(fig)
         return choices
