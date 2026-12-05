@@ -12,7 +12,6 @@ from perdix.tables.registry import TABLE_GENERATORS
 
 # Planned in PLAN.md; move an entry out of here when its generator is registered.
 PLANNED_PLOTS = {
-    "pie": "3-8 slices, with or without percentages",
 }
 PLANNED_STYLES = {
     "hep": "ROOT look via mplhep",
