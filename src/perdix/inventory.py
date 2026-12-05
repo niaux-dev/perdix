@@ -12,7 +12,6 @@ from perdix.tables.registry import TABLE_GENERATORS
 
 # Planned in PLAN.md; move an entry out of here when its generator is registered.
 PLANNED_PLOTS = {
-    "multipanel": "grid of 2-4 panels with a shared x axis",
 }
 PLANNED_STYLES = {
     "hep": "ROOT look via mplhep",

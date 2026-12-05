@@ -1,0 +1,22 @@
+import numpy as np
+
+from kind_checks import check_plot_kind
+
+
+def test_multipanel(tmp_path):
+    layouts = set()
+    for spec, data, facts in check_plot_kind("multipanel", tmp_path, seeds=range(12)):
+        rows, cols = spec.extra["layout"]
+        layouts.add((rows, cols))
+        assert len(data["panels"]) == len(spec.extra["panels"]) == rows * cols
+        assert [p["label"] for p in data["panels"]] == [f"({c})" for c in "abcd"[: rows * cols]]
+        names = [s.name for s in spec.series]
+        x = np.asarray(data["x"])
+        for pinfo, pdata in zip(spec.extra["panels"], data["panels"]):
+            assert list(pdata["series"]) == names                     # same series in every panel
+            lo, hi = pinfo["y"]["lim"]
+            for v in pdata["series"].values():
+                v = np.asarray(v)
+                assert len(v) == len(x) and np.all((v >= lo) & (v <= hi))
+        assert len({p["y"]["quantity"]["name"] for p in spec.extra["panels"]}) == rows * cols
+    assert len(layouts) >= 3
