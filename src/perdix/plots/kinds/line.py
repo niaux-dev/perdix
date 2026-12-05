@@ -6,6 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
+from perdix.plots.facts import fmt, join_names, unit
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
 
@@ -17,11 +18,41 @@ SERIES_NAMES = [
 LEGEND_LOCS = ["best", "upper right", "upper left", "lower right", "lower left"]
 
 
+def line_facts(spec: PlotSpec, data: dict) -> dict:
+    x = data["x"]
+    xq, yq = spec.x.quantity, spec.y.quantity
+    series, statements, quoted = [], [], []
+    for s in spec.series:
+        y = data[s.name]
+        f = {"name": s.name, "x_first": fmt(x[0]), "y_first": fmt(y[0]),
+             "x_last": fmt(x[-1]), "y_last": fmt(y[-1])}
+        series.append(f)
+        statements.append(f"For {s.name}, it changes from {f['y_first']}{unit(yq['unit'])} at"
+                          f" {f['x_first']}{unit(xq['unit'])} to {f['y_last']}{unit(yq['unit'])}"
+                          f" at {f['x_last']}{unit(xq['unit'])}.")
+        quoted += [f["x_first"], f["y_first"], f["x_last"], f["y_last"]]
+    who = join_names([s.name for s in spec.series])
+    s0 = series[0]
+    return {
+        "id": spec.id, "kind": spec.kind,
+        "x": {"name": xq["name"], "unit": xq["unit"]},
+        "y": {"name": yq["name"], "unit": yq["unit"]},
+        "series": series,
+        "subject": f"the {yq['name']} as a function of the {xq['name']} for {who}",
+        "statements": statements,
+        "abstract": (f"For {s0['name']}, the {yq['name']} changes from {s0['y_first']}{unit(yq['unit'])}"
+                     f" to {s0['y_last']}{unit(yq['unit'])} over the studied range of {xq['name']}."),
+        "caption": f"{yq['name'].capitalize()} versus {xq['name']} for {who}.",
+        "quoted": quoted,
+    }
+
+
 @register_plot(
     "line",
     description="1-4 line series (optionally with markers) over 8-40 x points; "
                 "linear or log axes; detector quantities with units",
     data_format="CSV, column x plus one column per series (exact plotted values)",
+    facts=line_facts,
 )
 def make_line_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str, np.ndarray]]:
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]

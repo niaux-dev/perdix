@@ -26,10 +26,6 @@ CONCL = [
 ]
 
 
-def _unit(u: str) -> str:
-    return f" {u}" if u else ""
-
-
 class TemplateProvider(TextProvider):
     name = "template"
 
@@ -41,11 +37,7 @@ class TemplateProvider(TextProvider):
         abstract = (f"We present a {t['study'].lower()} of a {t['subsystem']} based on "
                     f"{t['technology']}, designed for {t['facility']}.")
         if brief["figures"]:
-            f = brief["figures"][0]
-            s = f["series"][0]
-            abstract += (f" For {s['name']}, the {f['y']['name']} changes from {s['y_first']}"
-                         f"{_unit(f['y']['unit'])} to {s['y_last']}{_unit(f['y']['unit'])} over the studied"
-                         f" range of {f['x']['name']}.")
+            abstract += " " + brief["figures"][0]["abstract"]
         blocks.append(TextBlock("abstract", abstract))
 
         blocks.append(TextBlock("section", "Introduction"))
@@ -65,17 +57,10 @@ class TemplateProvider(TextProvider):
         if brief["figures"]:
             blocks.append(TextBlock("section", "Results"))
         for f in brief["figures"]:
-            names = [s["name"] for s in f["series"]]
-            who = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-            text = (f"Figure {{ref:{f['id']}}} shows the {f['y']['name']} as a function of the"
-                    f" {f['x']['name']} for {who}.")
-            for s in f["series"]:
-                text += (f" For {s['name']}, it changes from {s['y_first']}{_unit(f['y']['unit'])} at"
-                         f" {s['x_first']}{_unit(f['x']['unit'])} to {s['y_last']}{_unit(f['y']['unit'])}"
-                         f" at {s['x_last']}{_unit(f['x']['unit'])}.")
+            text = f"Figure {{ref:{f['id']}}} shows {f['subject']}."
+            text += "".join(" " + st for st in f["statements"])
             blocks.append(TextBlock("paragraph", text))
-            blocks.append(TextBlock("caption",
-                f"{f['y']['name'].capitalize()} versus {f['x']['name']} for {who}.", target=f["id"]))
+            blocks.append(TextBlock("caption", f["caption"], target=f["id"]))
 
         blocks.append(TextBlock("section", "Conclusions"))
         c1, c2 = rng.choice(len(CONCL), size=2, replace=False)

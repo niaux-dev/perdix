@@ -22,12 +22,12 @@ class SeriesSpec:
 @dataclass
 class PlotSpec:
     id: str
-    kind: str               # "line" (milestone 1); more kinds later
-    x: AxisSpec
-    y: AxisSpec
-    series: list[SeriesSpec]
-    legend_loc: str
-    figsize: list[float]
+    kind: str               # registered plot kind, see perdix.plots.registry
+    x: AxisSpec | None = None
+    y: AxisSpec | None = None
+    series: list[SeriesSpec] = field(default_factory=list)
+    legend_loc: str | None = None
+    figsize: list[float] = field(default_factory=lambda: [5.0, 3.5])
     title: str | None = None
     extra: dict = field(default_factory=dict)
 

@@ -1,11 +1,20 @@
 """Inventory of plot generators.
 
-Each plot kind registers itself with `@register_plot`. `perdix list` and
-docs/generators.md are built from this registry; a test checks that the doc is current.
+Every module in `perdix.plots.kinds` registers one plot kind with `@register_plot`:
+a data + spec generator, a `facts` function that tells the text writer what the
+figure shows (with the numbers it may quote), and the format of the saved data.
+`perdix list` and docs/generators.md are built from this registry; a test checks
+that the doc is current.
+
+Adding a kind = one module in perdix/plots/kinds/, one drawer in
+perdix/plots/styles/matplotlib/kinds/, one test file, and removing it from
+PLANNED_PLOTS in perdix.inventory.
 """
 
 from __future__ import annotations
 
+import importlib
+import pkgutil
 from dataclasses import dataclass
 from typing import Callable
 
@@ -14,25 +23,33 @@ import numpy as np
 from perdix.plots.spec import PlotSpec
 
 PlotMaker = Callable[[str, np.random.Generator], "tuple[PlotSpec, dict[str, np.ndarray]]"]
+FactsFn = Callable[[PlotSpec, dict], dict]
 
 
 @dataclass(frozen=True)
 class PlotGenerator:
     kind: str
     make: PlotMaker
+    facts: FactsFn
     description: str
-    data_format: str          # what the saved data file contains
+    data_format: str          # human description of the saved data
+    file_format: str          # "csv" (equal-length columns) or "json"
     styles: tuple[str, ...]   # figure styles that can draw this kind
 
 
 PLOT_GENERATORS: dict[str, PlotGenerator] = {}
 
 
-def register_plot(kind: str, description: str, data_format: str, styles: tuple[str, ...] = ("matplotlib",)):
+def register_plot(kind: str, description: str, data_format: str, facts: FactsFn,
+                  file_format: str = "csv", styles: tuple[str, ...] = ("matplotlib",)):
+    if file_format not in ("csv", "json"):
+        raise ValueError(f"file_format must be csv or json, not {file_format!r}")
+
     def deco(fn: PlotMaker) -> PlotMaker:
         if kind in PLOT_GENERATORS:
             raise ValueError(f"plot kind {kind!r} registered twice")
-        PLOT_GENERATORS[kind] = PlotGenerator(kind, fn, description, data_format, tuple(styles))
+        PLOT_GENERATORS[kind] = PlotGenerator(kind, fn, facts, description, data_format,
+                                              file_format, tuple(styles))
         return fn
     return deco
 
@@ -50,5 +67,9 @@ def all_plot_generators() -> list[PlotGenerator]:
 
 
 def _load_all() -> None:
-    # importing the modules registers their generators
-    from perdix.plots import line  # noqa: F401
+    """Import every module in perdix.plots.kinds; importing registers the kind."""
+    from perdix.plots import kinds
+    for mod in pkgutil.iter_modules(kinds.__path__):
+        if mod.name.startswith("_"):
+            continue
+        importlib.import_module(f"perdix.plots.kinds.{mod.name}")
