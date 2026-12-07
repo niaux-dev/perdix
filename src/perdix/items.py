@@ -79,8 +79,9 @@ def build_table(bundle: Path, tid: str, number: int, streams: Streams, kind: str
 
 
 def _checksums(bundle: Path) -> dict:
-    files = sorted(p for d in ("data", "specs", "mneme") if (bundle / d).is_dir()
-                   for p in (bundle / d).iterdir())
+    # Not mneme/: a Mneme item file carries its record (creation time, later sign-offs), so
+    # its bytes change by design; the item id is its content hash.
+    files = sorted(p for d in ("data", "specs") for p in (bundle / d).iterdir())
     return {str(p.relative_to(bundle)): sha256(p) for p in files}
 
 

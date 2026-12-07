@@ -79,8 +79,8 @@ def _generate(seed: int, config: Config, out_root: Path, catalogue) -> Path:
             build_pdf(tex, bundle / f"paper_{name}.pdf")
             variants[name]["pdf"] = f"paper_{name}.pdf"
 
-    truth_files = sorted(p for d in ("text", "data", "specs", "mneme") if (bundle / d).is_dir()
-                         for p in (bundle / d).iterdir())
+    # Not mneme/: item files carry their record, which changes; figures[].mneme.id is the hash.
+    truth_files = sorted(p for d in ("text", "data", "specs") for p in (bundle / d).iterdir())
     manifest = {
         "schema": MANIFEST_SCHEMA,
         "perdix_version": __version__,
