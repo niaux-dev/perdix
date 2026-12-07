@@ -18,7 +18,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+# The gallery site (tools/build_gallery.py) shows plots as Polyidus flip cards. Only the
+# gallery and its test use Polyidus; the generator does not import it.
+gallery = ["polyidus @ git+https://github.com/niaux-dev/polyidus@68e9575650e7a37c02400002d5ae706a548d9611"]
+dev = ["pytest>=7", "perdix[gallery]"]
 
 [project.scripts]
 perdix = "perdix.cli:main"

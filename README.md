@@ -47,7 +47,13 @@ bundles the kind's CI test checked: every generator has a `tests/test_plot_<kind
 `tests/kind_checks.py` copies the first five checked bundles into `<dir>/<category>/<kind>/`.
 CI fails if any registered kind exported fewer than five (`build_gallery.py --strict`),
 uploads them as the `gallery` artifact, and on every push to main the `pages` job builds
-the site and deploys it. Tables need `latexmk` and `pdftoppm` for their PNGs. Locally:
+the site and deploys it. Tables need `latexmk` and `pdftoppm` for their PNGs.
+
+Each plot example is a [Polyidus](https://github.com/niaux-dev/polyidus) flip card: the figure on
+the front, and behind the small Polyidus icon the figure's Mneme record (id, stage, producer,
+sources, sign-offs, access, links, change log) with downloads. Polyidus is only a gallery
+dependency (`pip install -e ".[gallery]"`, included in `dev`); the generator does not use it.
+Locally:
 
 ```bash
 PERDIX_GALLERY_DIR=$PWD/gallery pytest -q
