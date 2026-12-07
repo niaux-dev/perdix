@@ -10,6 +10,11 @@ runs this script on it:
 The page lists every generator category (plots now, tables and more later) with its kinds
 taken from the generator registries, so a kind without exported examples still shows up.
 A new category = one entry in `categories()` and an export call in its tests.
+
+Every example that carries a Mneme item (plots, since v1 of the Mneme output) is shown as a
+Polyidus flip card: the figure on the front, the item's Mneme record on the back, turned by the
+Polyidus icon. Polyidus is a gallery-only dependency (`pip install -e ".[gallery]"`); the
+generator itself does not import it.
 """
 
 from __future__ import annotations
@@ -20,6 +25,9 @@ import json
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+
+import mneme
+import polyidus
 
 from perdix.inventory import PLANNED_PLOTS, PLANNED_STYLES
 from perdix.plots.registry import all_plot_generators
@@ -51,6 +59,17 @@ def categories() -> list[dict]:
     ]
 
 
+def _mneme_item(bundle: Path, files: dict) -> tuple[dict | None, str | None]:
+    """The bundle's Mneme item for the shown figure (JSON or Parquet), and its path in the bundle."""
+    stem = Path(files["raster"]).stem
+    for ext in ("json", "parquet"):
+        path = bundle / "mneme" / f"{stem}.mneme.{ext}"
+        if path.exists():
+            item = mneme.read(path)
+            return {"record": item.record, "description": item.description}, f"mneme/{path.name}"
+    return None, None
+
+
 def _example(bundle: Path, rel_root: str) -> dict | None:
     truth = json.loads((bundle / "truth.json").read_text())
     item = truth.get("figure") or truth.get("table") or {}
@@ -64,9 +83,13 @@ def _example(bundle: Path, rel_root: str) -> dict | None:
         if key in item:
             links[label] = item[key]
     links["truth"] = "truth.json"
+    record, mneme_file = _mneme_item(bundle, files)
+    if mneme_file:
+        links["Mneme"] = mneme_file
     return {"seed": truth.get("seed"), "img": f"{rel_root}/{files['raster']}",
             "links": {k: f"{rel_root}/{v}" for k, v in links.items()},
-            "choices": item.get("style_choices", {})}
+            "choices": item.get("style_choices", {}), "item": record,
+            "base": rel_root.rsplit("/", 1)[0]}
 
 
 def collect(gallery: Path, out: Path) -> dict:
@@ -106,12 +129,18 @@ def _kind_card(cat: dict, k: dict, got: dict | None) -> str:
             links = " ".join(f'<a href="{_e(v)}">{_e(lbl)}</a>' for lbl, v in ex["links"].items())
             tip = "; ".join(f"{a}: {b}" for a, b in ex["choices"].items()) if isinstance(
                 ex["choices"], dict) else ""
+            if ex["item"]:
+                shots.append(_flip_card(kind, ex))
+                continue
             shots.append(
                 f'<figure><a class="shot" href="{_e(ex["img"])}" title="{_e(tip)}">'
                 f'<img loading="lazy" src="{_e(ex["img"])}" alt="{_e(kind)} example, seed {_e(ex["seed"])}"></a>'
                 f'<figcaption><span class="seed">seed {_e(ex["seed"])}</span>{links}</figcaption></figure>')
+        hint = ("Click the Polyidus icon on an example to turn it around and read its "
+                '<a href="https://github.com/niaux-dev/mneme">Mneme</a> record. '
+                if any(ex["item"] for ex in got["examples"]) else "")
         body = (f'<div class="shots">{"".join(shots)}</div>'
-                f'<p class="source">Examples are the outputs checked by '
+                f'<p class="source">{hint}Examples are the outputs checked by '
                 f'<a href="{REPO}/blob/main/{_e(test)}"><code>{_e(test)}</code></a> in CI.</p>')
         status = f'<span class="count">{len(got["examples"])} examples</span>'
     else:
@@ -120,6 +149,20 @@ def _kind_card(cat: dict, k: dict, got: dict | None) -> str:
     return (f'<article class="kind" id="{_e(cat["id"])}-{_e(kind)}">'
             f'<header><h3><code>{_e(kind)}</code></h3>{status}<div class="chips">{chips}</div></header>'
             f'<p class="desc">{_e(k["description"])}</p>{meta}{body}</article>')
+
+
+def _flip_card(kind: str, ex: dict) -> str:
+    """A Polyidus card: the PNG in front, the Mneme record behind the Polyidus icon."""
+    base = ex["base"]  # examples/<category>/<kind>; record links are relative to the bundles' parent
+
+    def link_href(rel: str, target: str) -> str | None:
+        return f"{base}/{target}" if rel == "rendered_as" and not target.startswith("mneme:") else None
+
+    note = " ".join(f'<a href="{_e(v)}">{_e(lbl)}</a>' for lbl, v in ex["links"].items()
+                    if lbl in ("PNG", "PDF", "data", "Mneme"))
+    return polyidus.card(ex["item"], figure=ex["img"], href=ex["img"], title=f"seed {ex['seed']}",
+                         alt=f"{kind} example, seed {ex['seed']}", note=note,
+                         downloads=list(ex["links"].items()), link_href=link_href)
 
 
 def _logo() -> str:
@@ -157,7 +200,7 @@ def render(found: dict, commit: str, run_url: str) -> str:
     short = commit[:7] if commit else "local"
     commit_link = f'<a href="{REPO}/commit/{_e(commit)}">{_e(short)}</a>' if commit else short
     run_link = f' · <a href="{_e(run_url)}">CI run</a>' if run_url else ""
-    return TEMPLATE.format(logo=_logo(), nav="".join(nav), sections="".join(sections), kinds=total_kinds,
+    return TEMPLATE.format(logo=_logo(), card_assets=polyidus.assets(), nav="".join(nav), sections="".join(sections), kinds=total_kinds,
                            examples=total_ex, ncat=len(cats), built=built,
                            commit=commit_link, run=run_link, repo=REPO)
 
@@ -240,7 +283,7 @@ main {{ padding:24px 0 60px; min-width:0; }}
 .desc {{ margin:8px 0 4px; }}
 .data {{ margin:0 0 12px; font-size:13px; color:var(--muted); }}
 .data span {{ font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; margin-right:6px; }}
-.shots {{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; }}
+.shots {{ align-items:start; display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; }}
 @media (max-width:1000px) {{ .shots {{ grid-template-columns:repeat(3, minmax(0,1fr)); }} .layout {{ grid-template-columns:1fr; }} nav {{ display:none; }} }}
 @media (max-width:600px) {{ .shots {{ grid-template-columns:repeat(2, minmax(0,1fr)); }} }}
 figure {{ margin:0; }}
@@ -249,14 +292,16 @@ figure {{ margin:0; }}
 .shot img {{ max-width:100%; max-height:100%; display:block; }}
 figcaption {{ font-family:var(--mono); font-size:11px; color:var(--muted); margin-top:4px; display:flex; flex-wrap:wrap; gap:2px 8px; }}
 figcaption .seed {{ color:var(--ink); }}
+.shots .pcard-fig {{ flex:none; aspect-ratio:4/3; }}
+.shots .pcard-front > footer {{ gap:2px 7px; }}
 .source, .empty {{ font-size:12px; color:var(--muted); margin:10px 0 0; }}
 .planned li {{ color:var(--muted); }}
-footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:12px; font-family:var(--mono); }}
-footer .inner {{ max-width:1240px; margin:0 auto; padding:16px 24px; }}
+body > footer {{ border-top:1px solid var(--line); color:var(--muted); font-size:12px; font-family:var(--mono); }}
+body > footer .inner {{ max-width:1240px; margin:0 auto; padding:16px 24px; }}
 </style>
 </head>
 <body>
-<div class="top"><div class="inner">
+{card_assets}<div class="top"><div class="inner">
   {logo}
   <div>
     <h1>Generator gallery</h1>

@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import mneme
 import pytest
 
 from kind_checks import GALLERY_EXAMPLES, export_to_gallery
@@ -33,7 +34,14 @@ def test_gallery_site(tmp_path, monkeypatch):
     page = index.read_text()
     for g in all_plot_generators():  # every registered kind is listed, with or without examples
         assert f'id="plots-{g.kind}"' in page
-    assert page.count('class="shot"') == GALLERY_EXAMPLES
+    # each plot example is a Polyidus flip card with its Mneme record on the back
+    assert page.count('<article class="pcard"') == GALLERY_EXAMPLES
+    assert page.count('class="pcard-flip"') == 2 * GALLERY_EXAMPLES
+    assert page.count('<symbol id="polyidus-icon"') == 1 and page.count("is-flipped") >= 1
+    for b in bundles[:GALLERY_EXAMPLES]:
+        assert f'data-id="{mneme.read(next((b / "mneme").glob("fig01.mneme.*"))).id}"' in page
+    assert 'href="examples/plots/line/plot_line_000000/figures/fig01.png"' in page  # rendered_as link
+    assert 'href="examples/plots/line/plot_line_000000/mneme/fig01.mneme.' in page
     assert "tests/test_plot_line.py" in page and "0123456" in page
     assert page.count('<div class="logo ') == 2 and page.count("<svg ") >= 2  # logo inlined
     site = index.parent
