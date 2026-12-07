@@ -8,6 +8,7 @@ import os
 import shutil
 from pathlib import Path
 
+import mneme
 import numpy as np
 
 from perdix.config import Config
@@ -17,6 +18,7 @@ from perdix.plots.registry import get_plot_generator
 from perdix.rng import Streams
 from perdix.tables.registry import get_table_generator
 from perdix.truth.manifest import to_jsonable
+from perdix.truth.to_mneme import plot_content
 
 FACT_KEYS = {"id", "kind", "subject", "statements", "abstract", "caption", "quoted"}
 
@@ -46,6 +48,28 @@ def load_data(path: Path) -> dict:
     return json.loads(path.read_text())
 
 
+def check_mneme_item(bundle: Path, fig: dict, spec, data, seed: int) -> mneme.Item:
+    """The figure's Mneme item verifies, holds exactly the converted truth, and says where it came from."""
+    item = mneme.read(bundle / fig["mneme"]["file"])          # verifies id, plot rules and record
+    assert item.id == fig["mneme"]["id"]
+    desc, cols = plot_content(spec, data)
+    assert item.description == desc.to_dict()
+    assert item.data == mneme.plot.normalise_data(cols)
+    used = set(item.data["series"])
+    assert used == set(range(len(item.description["series"]))), "every Mneme series has rows"
+    core = item.record["core"]
+    assert core["stage"] == "generated" and core["producer"]["tool"] == "perdix"
+    src = core["sources"][0]
+    assert src["kind"] == "generator" and src["seed"] == seed
+    assert src["locator"] == {"bundle": bundle.name, "figure": fig["id"], "number": fig["number"]}
+    assert item.record["labels"]["confidentiality"] == {"level": "open", "groups": []}
+    rendered = {link["target"] for link in item.record["labels"]["links"] if link["rel"] == "rendered_as"}
+    assert rendered == {f"{bundle.name}/{f}" for f in fig["files"].values()}
+    big = item.n_cells > mneme.item.JSON_MAX_CELLS
+    assert fig["mneme"]["file"].endswith(".mneme.parquet" if big else ".mneme.json")
+    return item
+
+
 def check_plot_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list[tuple]:
     """Generic checks; returns [(spec, data, facts)] for kind-specific checks."""
     gen = get_plot_generator(kind)
@@ -66,6 +90,8 @@ def check_plot_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list[tuple]:
             saved = {k: v.tolist() for k, v in saved.items()}
         assert saved == json.loads(json.dumps(to_jsonable(data)))
         assert json.loads((bundle / fig["spec"]).read_text()) == json.loads(json.dumps(spec.to_dict()))
+
+        check_mneme_item(bundle, fig, spec, data, seed)
 
         facts = gen.facts(spec, data)
         assert FACT_KEYS <= set(facts)

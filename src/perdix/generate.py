@@ -16,9 +16,20 @@ from perdix.text.brief import build_brief
 from perdix.text.providers.base import get_provider
 from perdix.text.topics import draw_topic
 from perdix.truth.manifest import sha256, write_json
+from perdix.truth.to_mneme import open_catalogue
 
 
-def generate(seed: int, config: Config, out_root: Path) -> Path:
+def generate(seed: int, config: Config, out_root: Path, catalogue=None) -> Path:
+    """One paper bundle. catalogue: a mneme.Catalogue or its path, to register the figures in."""
+    cat, opened = open_catalogue(catalogue)
+    try:
+        return _generate(seed, config, out_root, cat)
+    finally:
+        if opened:
+            cat.close()
+
+
+def _generate(seed: int, config: Config, out_root: Path, catalogue) -> Path:
     rng = Streams(seed)
     bundle = Path(out_root) / f"paper_{seed:06d}"
     for sub in ("text", "data", "specs", "figures", "latex/tables"):
@@ -33,7 +44,7 @@ def generate(seed: int, config: Config, out_root: Path) -> Path:
         for _ in range(count):
             n += 1
             spec, data, entry = build_figure(bundle, f"fig{n:02d}", n, kind, rng,
-                                             "matplotlib", config.raster_dpi)
+                                             "matplotlib", config.raster_dpi, catalogue)
             figures.append((spec, data))
             fig_entries.append(entry)
 
@@ -68,6 +79,7 @@ def generate(seed: int, config: Config, out_root: Path) -> Path:
             build_pdf(tex, bundle / f"paper_{name}.pdf")
             variants[name]["pdf"] = f"paper_{name}.pdf"
 
+    # Not mneme/: item files carry their record, which changes; figures[].mneme.id is the hash.
     truth_files = sorted(p for d in ("text", "data", "specs") for p in (bundle / d).iterdir())
     manifest = {
         "schema": MANIFEST_SCHEMA,

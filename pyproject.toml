@@ -13,6 +13,8 @@ dependencies = [
   "matplotlib>=3.7",
   "jinja2>=3.1",
   "pyyaml>=6.0",
+  # Mneme, the Daedalus common data model (figures are written as Mneme items).
+  "mneme @ git+https://github.com/niaux-dev/mneme@f912445546e2dcda0140ed7732491d74f17d1eac",
 ]
 
 [project.optional-dependencies]
