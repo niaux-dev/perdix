@@ -7,7 +7,8 @@ figure shows (with the numbers it may quote), and the format of the saved data.
 that the doc is current.
 
 Adding a kind = one module in perdix/plots/kinds/, one drawer in
-perdix/plots/styles/matplotlib/kinds/, one test file, and removing it from
+perdix/plots/styles/matplotlib/kinds/, one Mneme converter in perdix.truth.to_mneme,
+one test file, and removing it from
 PLANNED_PLOTS in perdix.inventory.
 """
 

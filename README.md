@@ -62,9 +62,31 @@ Each paper lands in `out/paper_<seed>/`:
 | `text/blocks.json`, `text/paper.txt`, `text/brief.json` | text truth (blocks with roles), plain text, the brief the text was written from |
 | `data/figNN.csv`, `specs/figNN.json` | exact plotted data and the plot spec |
 | `data/tabNN.csv`, `specs/tabNN.json` | table cells as printed, plus raw values |
+| `mneme/figNN.mneme.json` or `.parquet` | the figure as a Mneme item (see below) |
 | `figures/figNN.pdf`, `.png` | rendered figures |
 | `latex/` | `main_vector.tex`, `main_raster.tex`, table sources |
 | `paper_vector.pdf`, `paper_raster.pdf` | the two paper variants |
+
+### Mneme items and catalogue
+
+Every figure is also written in [Mneme](https://github.com/niaux-dev/mneme), the Daedalus
+common data model, as `mneme/figNN.mneme.json` (Parquet above 1000 table cells): a description
+of what is drawn, one long data table, and the record (stage `generated`, producer `perdix`,
+source = the generator run with its seed, bundle and figure, confidentiality `open`, and
+`rendered_as` links to the PDF and PNG). The item id is the Mneme content hash; it does not
+depend on the figure style, and figure 1 of paper 42 has the same id as `perdix plot --seed 42`.
+`manifest.json` / `truth.json` give each figure's `mneme.id` and `mneme.file`.
+
+`perdix generate` and `perdix plot` register the items in the catalogue
+`<out>/catalogue.mneme.sqlite` (`--catalogue PATH` to use another, `--no-catalogue` for none):
+
+```bash
+mneme catalogue search out/catalogue.mneme.sqlite --kind hist1d --stage generated
+```
+
+The same numbers made twice keep one record: a rerun reuses the catalogue's record and adds the
+new file location. `SOURCE_DATE_EPOCH` fixes the record's creation time for byte-identical files.
+Tables are not Mneme items yet (Mneme v1 has plots only).
 
 ## Adding a plot kind
 
@@ -72,9 +94,10 @@ Each paper lands in `out/paper_<seed>/`:
    `facts(spec, data)` function (what the text may say, with the quoted numbers), registered
    with `@register_plot(...)`. Modules in that folder are loaded automatically.
 2. `src/perdix/plots/styles/matplotlib/kinds/<kind>.py`: the drawer, registered with `@drawer("<kind>")`.
-3. `tests/test_plot_<kind>.py`: call `check_plot_kind("<kind>", tmp_path)` (saved data is exact,
+3. A converter to Mneme (description + long table) in `CONVERTERS` in `src/perdix/truth/to_mneme.py`.
+4. `tests/test_plot_<kind>.py`: call `check_plot_kind("<kind>", tmp_path)` (saved data is exact,
    files are valid, same seed gives the same bytes, works inside a paper) plus checks for the kind.
-4. Remove the kind from `PLANNED_PLOTS` in `src/perdix/inventory.py` and run
+5. Remove the kind from `PLANNED_PLOTS` in `src/perdix/inventory.py` and run
    `perdix list --markdown > docs/generators.md`.
 
 CI (`.github/workflows/tests.yml`) runs the tests on Python 3.10-3.13, and once more with

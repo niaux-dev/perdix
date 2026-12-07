@@ -5,6 +5,9 @@ bundle directory and return the manifest entry. The paper pipeline (perdix.gener
 them for every figure and table; `generate_plot` / `generate_table` call them for one item
 and write a small truth.json, so plot or table extractors can be developed on their own.
 
+Every figure is also written as a Mneme item (bundle/mneme/<id>.mneme.json or .parquet, stage
+"generated", see perdix.truth.to_mneme) and, if a catalogue is given, registered in it.
+
 Random streams are named by item id ("fig01/data", "fig01/style", "tab01/data"), so
 `perdix plot --seed 42` gives the same figure as fig01 of paper 42 (same kind and style).
 """
@@ -24,14 +27,18 @@ from perdix.rng import Streams
 from perdix.tables.registry import get_table_generator
 from perdix.tables.render_latex import table_to_latex
 from perdix.truth.manifest import sha256, to_jsonable, write_columns_csv, write_json, write_rows_csv
+from perdix.truth.to_mneme import open_catalogue, plot_item, write_item
 
 PLOT_SCHEMA = "perdix/plot/1"
 TABLE_SCHEMA = "perdix/table/1"
 
 
 def build_figure(bundle: Path, fid: str, number: int, kind: str, streams: Streams,
-                 style_name: str = "matplotlib", dpi: int = 150):
-    """Data + spec (truth), then rendering. Returns (spec, data, manifest entry)."""
+                 style_name: str = "matplotlib", dpi: int = 150, catalogue=None):
+    """Data + spec (truth), rendering, then the Mneme item. Returns (spec, data, manifest entry).
+
+    catalogue: an open mneme.Catalogue to register the item in, or None.
+    """
     for sub in ("data", "specs", "figures"):
         (bundle / sub).mkdir(parents=True, exist_ok=True)
     gen = get_plot_generator(kind)
@@ -50,6 +57,10 @@ def build_figure(bundle: Path, fid: str, number: int, kind: str, streams: Stream
              "style": style.name, "style_choices": choices,
              "spec": f"specs/{fid}.json", "data": data_file,
              "files": {"vector": f"figures/{fid}.pdf", "raster": f"figures/{fid}.png"}}
+    item = plot_item(spec, data, seed=streams.seed, bundle=bundle.name, figure=fid, number=number,
+                     rendered=list(entry["files"].values()))
+    item, rel = write_item(item, bundle, fid, catalogue)
+    entry["mneme"] = {"id": item.id, "file": rel}
     return spec, data, entry
 
 
@@ -68,14 +79,24 @@ def build_table(bundle: Path, tid: str, number: int, streams: Streams, kind: str
 
 
 def _checksums(bundle: Path) -> dict:
-    files = sorted(p for d in ("data", "specs") for p in (bundle / d).iterdir())
+    files = sorted(p for d in ("data", "specs", "mneme") if (bundle / d).is_dir()
+                   for p in (bundle / d).iterdir())
     return {str(p.relative_to(bundle)): sha256(p) for p in files}
 
 
-def generate_plot(seed: int, kind: str, out_root: Path, style: str = "matplotlib", dpi: int = 150) -> Path:
-    """One figure on its own: data, spec, PDF + PNG and truth.json."""
+def generate_plot(seed: int, kind: str, out_root: Path, style: str = "matplotlib", dpi: int = 150,
+                  catalogue=None) -> Path:
+    """One figure on its own: data, spec, Mneme item, PDF + PNG and truth.json.
+
+    catalogue: a mneme.Catalogue or the path of one (created if missing), or None.
+    """
     bundle = Path(out_root) / f"plot_{kind}_{seed:06d}"
-    _, _, entry = build_figure(bundle, "fig01", 1, kind, Streams(seed), style, dpi)
+    cat, opened = open_catalogue(catalogue)
+    try:
+        _, _, entry = build_figure(bundle, "fig01", 1, kind, Streams(seed), style, dpi, cat)
+    finally:
+        if opened:
+            cat.close()
     write_json(bundle / "truth.json", {
         "schema": PLOT_SCHEMA, "perdix_version": __version__, "seed": seed, "dpi": dpi,
         "figure": entry, "checksums": _checksums(bundle)})
