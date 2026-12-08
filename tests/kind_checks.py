@@ -160,3 +160,34 @@ def check_table_kind(kind: str, tmp_path: Path, seeds=range(8)) -> list:
     if build:
         export_to_gallery("tables", kind, bundles, f"tests/test_table_{kind}.py")
     return out
+
+
+def check_binning(spec, edges, axis: str = "x") -> str:
+    """Histogram bins agree with the binning flag (extra.<axis>_binning, absent = equal) and the
+    axis scale; returns the binning."""
+    edges = np.asarray(edges, dtype=float)
+    a = getattr(spec, axis) if axis in ("x", "y") else None
+    binning = spec.extra.get(f"{axis}_binning", "equal")
+    assert np.all(np.diff(edges) > 0)
+    if a is not None:
+        assert a.lim == [float(edges[0]), float(edges[-1])] or a.lim[0] <= edges[0] and edges[-1] <= a.lim[1]
+    if binning == "equal":
+        w = np.log10(edges) if a is not None and a.scale == "log" else edges
+        assert np.allclose(np.diff(w), w[1] - w[0], rtol=1e-4)
+    elif binning == "log":
+        assert a is None or a.scale == "log"
+        assert np.allclose(np.diff(np.log10(edges)), np.log10(edges[1] / edges[0]), rtol=1e-3)
+    else:
+        assert binning == "variable"
+        w = np.log10(edges) if a is not None and a.scale == "log" else edges
+        assert not np.allclose(np.diff(w), w[1] - w[0], rtol=1e-3), "variable bins are not all equal"
+    if a is not None and a.scale == "log":
+        assert edges[0] > 0
+    return binning
+
+
+def options_seen(kind: str, option, seeds=range(60)) -> set:
+    """The values `option(spec)` takes over many seeds (data only, nothing drawn): checks that
+    every axis option of a kind is actually generated."""
+    gen = get_plot_generator(kind)
+    return {option(gen.make("fig01", Streams(seed).get("fig01/data"))[0]) for seed in seeds}

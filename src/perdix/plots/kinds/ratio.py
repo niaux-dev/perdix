@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from perdix.data.distributions import nice_edges, sample_1d
+from perdix.data.distributions import sample_1d
 from perdix.data.quantities import HIST_QUANTITIES
 from perdix.plots.facts import fmt
-from perdix.plots.kinds.hist1d import entries_axis
+from perdix.plots.axes import axis_rng, entries_label, hist_binning
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
 
@@ -42,8 +42,8 @@ def ratio_facts(spec: PlotSpec, data: dict) -> dict:
 
 @register_plot(
     "ratio",
-    description="data points over a filled prediction histogram (10-80 bins), with a data/prediction "
-                "ratio panel below sharing the x axis",
+    description="data points over a filled prediction histogram (10-80 equal bins, variable bins, or "
+                "a log x axis), with a data/prediction ratio panel below sharing the x axis",
     data_format="JSON: edges (n+1), data (n, integers), prediction (n), ratio (n, data/prediction, null if "
                 "undefined), ratio_err (n, sqrt(data)/prediction)",
     facts=ratio_facts,
@@ -51,10 +51,11 @@ def ratio_facts(spec: PlotSpec, data: dict) -> dict:
 )
 def make_ratio(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     q = HIST_QUANTITIES[rng.integers(len(HIST_QUANTITIES))]
-    edges = nice_edges(rng, q.lo, q.hi)
+    b = hist_binning(rng, axis_rng(rng), q)
+    q, edges = b["q"], b["edges"]
     n = int(np.exp(rng.uniform(np.log(2_000), np.log(200_000))))
     u, gen = sample_1d(rng, 400_000)
-    template, _ = np.histogram(q.lo + u * (q.hi - q.lo), bins=edges)
+    template, _ = np.histogram(b["to_x"](u), bins=edges)
     shape = template / template.sum()
     # prediction: the template, slightly mis-modelled (tilt + normalisation) and rounded
     tilt = float(rng.uniform(-0.15, 0.15))
@@ -74,16 +75,17 @@ def make_ratio(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     ylog = bool(rng.random() < 0.3)
     spec = PlotSpec(
         id=fig_id, kind="ratio",
-        x=AxisSpec(q.to_dict(), q.label(), "linear", [float(edges[0]), float(edges[-1])]),
+        x=AxisSpec(q.to_dict(), q.label(), b["scale"], [float(edges[0]), float(edges[-1])]),
         y=AxisSpec({"name": "entries", "symbol": "N", "unit": "", "lo": 0.0, "hi": float(top), "log": ylog},
-                   entries_axis(edges, q), "log" if ylog else "linear",
+                   entries_label(edges, q, b["binning"]), "log" if ylog else "linear",
                    [0.5, float(top * 5)] if ylog else [0.0, float(top * 1.3)]),
         series=[SeriesSpec(name="prediction", generator=dict(gen, tilt=tilt, norm=norm, n_expected=n))],
         legend_loc=str(rng.choice(["upper right", "upper left", "best"])),
         figsize=[float(rng.choice([4.5, 5.0, 6.0])), float(rng.choice([4.0, 4.5, 5.0]))],
         extra={"data_name": str(rng.choice(DATA_NAMES)), "prediction_name": str(rng.choice(PREDICTIONS)),
                "ratio_axis": {"label": "Data / Pred.", "lim": [rlo, rhi]},
-               "height_ratios": [3, 1]},
+               "height_ratios": [3, 1],
+               **({} if b["binning"] == "equal" else {"x_binning": b["binning"]})},
     )
     ratio_json = [None if not np.isfinite(v) else float(v) for v in ratio]
     rerr_json = [None if not np.isfinite(v) else float(v) for v in rerr]

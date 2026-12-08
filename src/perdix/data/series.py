@@ -50,10 +50,18 @@ def round_sig(x: np.ndarray, sig: int = 6) -> np.ndarray:
 
 
 def draw_series(rng: np.random.Generator, x: np.ndarray, u: np.ndarray, ylo: float, yhi: float,
-                noise: float) -> tuple[np.ndarray, dict]:
+                noise: float, log: bool = False) -> tuple[np.ndarray, dict]:
+    """A random curve over u in [0, 1] mapped to [ylo, yhi]; with log=True the shape is mapped
+    in log10(y) (for a log y axis: values stay positive and the shape spans the decades) and
+    the noise is relative."""
     shape = str(rng.choice(SHAPES))
     params = _params(shape, rng)
     s = _shape(shape, u, params)
+    if log:
+        y = ylo * (yhi / ylo) ** s
+        if noise > 0:
+            y = y * np.exp(rng.normal(0.0, noise * np.log(yhi / ylo), size=y.shape))
+        return round_sig(y), {"shape": shape, "params": params, "noise_frac": noise, "log": True}
     y = ylo + (yhi - ylo) * s
     if noise > 0:
         y = y + rng.normal(0.0, noise * (yhi - ylo), size=y.shape)

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from perdix.data.distributions import nice_edges, sample_1d
+from perdix.data.distributions import sample_1d
 from perdix.data.quantities import HIST_QUANTITIES
 from perdix.plots.facts import join_names
-from perdix.plots.kinds.hist1d import entries_axis
+from perdix.plots.axes import axis_rng, entries_label, hist_binning
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
 
@@ -44,22 +44,23 @@ def hist_stacked_facts(spec: PlotSpec, data: dict) -> dict:
 
 @register_plot(
     "hist_stacked",
-    description="stacked 1D histogram, 2-6 named components on common bins (10-80), legend required; "
-                "optional log y axis",
+    description="stacked 1D histogram, 2-6 named components on common bins (10-80 equal, variable, "
+                "or on a log x axis), legend required; optional log y axis",
     data_format="JSON: edges (n+1), components {name: counts (n, integers)} in stacking order, bottom first",
     facts=hist_stacked_facts,
     file_format="json",
 )
 def make_hist_stacked(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     q = HIST_QUANTITIES[rng.integers(len(HIST_QUANTITIES))]
-    edges = nice_edges(rng, q.lo, q.hi)
+    b = hist_binning(rng, axis_rng(rng), q)
+    q, edges = b["q"], b["edges"]
     ncomp = int(rng.integers(2, 7))
     names = [str(v) for v in rng.choice(COMPONENTS, size=ncomp, replace=False)]
     comps, series = {}, []
     for name in names:
         n = int(np.exp(rng.uniform(np.log(100), np.log(50_000))))
         u, gen = sample_1d(rng, n)
-        counts, _ = np.histogram(q.lo + u * (q.hi - q.lo), bins=edges)
+        counts, _ = np.histogram(b["to_x"](u), bins=edges)
         comps[name] = counts.astype(int)
         series.append(SeriesSpec(name=name, generator=dict(gen, n_generated=n)))
     total = np.sum(list(comps.values()), axis=0)
@@ -67,11 +68,12 @@ def make_hist_stacked(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, 
     ylim = [0.5, float(total.max() * 5)] if ylog else [0.0, float(total.max() * 1.25 + 1)]
     spec = PlotSpec(
         id=fig_id, kind="hist_stacked",
-        x=AxisSpec(q.to_dict(), q.label(), "linear", [float(edges[0]), float(edges[-1])]),
+        x=AxisSpec(q.to_dict(), q.label(), b["scale"], [float(edges[0]), float(edges[-1])]),
         y=AxisSpec({"name": "entries", "symbol": "N", "unit": "", "lo": 0.0, "hi": float(total.max()),
-                    "log": ylog}, entries_axis(edges, q), "log" if ylog else "linear", ylim),
+                    "log": ylog}, entries_label(edges, q, b["binning"]), "log" if ylog else "linear", ylim),
         series=series,
         legend_loc=str(rng.choice(["upper right", "upper left", "best"])),
         figsize=[float(rng.choice([4.5, 5.0, 6.0])), float(rng.choice([3.5, 4.0, 4.5]))],
+        extra={} if b["binning"] == "equal" else {"x_binning": b["binning"]},
     )
     return spec, {"edges": edges, "components": comps}

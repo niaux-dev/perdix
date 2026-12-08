@@ -60,3 +60,12 @@ HIST_QUANTITIES = [
     Quantity("track chi2/ndf", "chi2/ndf", "", 0.0, 5.0),
     Quantity("deposited charge", "Q", "ke", 0.0, 60.0),
 ]
+
+# Histogrammed quantities with a positive range over decades (log x histograms)
+HIST_LOG_QUANTITIES = [
+    Quantity("track transverse momentum", "pT", "GeV", 0.5, 100.0, log=True),
+    Quantity("cluster energy", "E", "GeV", 0.1, 100.0, log=True),
+    Quantity("time over threshold", "ToT", "ns", 1.0, 1000.0, log=True),
+    Quantity("deposited charge", "Q", "ke", 1.0, 300.0, log=True),
+    Quantity("dijet invariant mass", "m_jj", "GeV", 100.0, 5000.0, log=True),
+]

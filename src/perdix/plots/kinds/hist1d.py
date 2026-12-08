@@ -4,18 +4,14 @@ from __future__ import annotations
 
 import numpy as np
 
-from perdix.data.distributions import nice_edges, sample_1d
-from perdix.data.quantities import HIST_QUANTITIES, Quantity
+from perdix.data.distributions import sample_1d
+from perdix.data.quantities import HIST_QUANTITIES
+from perdix.plots.axes import axis_rng, entries_label, hist_binning
 from perdix.plots.facts import fmt, unit
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
 
 SAMPLE_NAMES = ["data", "simulation", "test beam", "Run 1", "single muons", "minimum bias"]
-
-
-def entries_axis(edges: np.ndarray, q: Quantity) -> str:
-    w = fmt(edges[1] - edges[0])
-    return f"Entries / {w} {q.unit}" if q.unit else f"Entries / {w}"
 
 
 def hist1d_facts(spec: PlotSpec, data: dict) -> dict:
@@ -45,8 +41,9 @@ def hist1d_facts(spec: PlotSpec, data: dict) -> dict:
 
 @register_plot(
     "hist1d",
-    description="one 1D histogram, 10-80 equal bins, 200 to 200k entries; drawn filled, as a step "
-                "line or as points with sqrt(N) errors; optional log y axis",
+    description="one 1D histogram, 200 to 200k entries; 10-80 equal bins, variable bins, or a log x "
+                "axis (equal or variable bins in log10); drawn filled, as a step line or as points with "
+                "sqrt(N) errors; optional log y axis",
     data_format="JSON: edges (n+1), counts (n, integers)",
     facts=hist1d_facts,
     file_format="json",
@@ -55,19 +52,21 @@ def make_hist1d(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     q = HIST_QUANTITIES[rng.integers(len(HIST_QUANTITIES))]
     n = int(np.exp(rng.uniform(np.log(200), np.log(200_000))))
     u, gen = sample_1d(rng, n)
-    edges = nice_edges(rng, q.lo, q.hi)
-    counts, _ = np.histogram(q.lo + u * (q.hi - q.lo), bins=edges)
+    b = hist_binning(rng, axis_rng(rng), q, u=u)
+    q, edges = b["q"], b["edges"]
+    counts, _ = np.histogram(b["to_x"](u), bins=edges)
     ylog = bool(rng.random() < 0.25)
     cmax = counts.max()
     ylim = [0.5, float(cmax * 3)] if ylog else [0.0, float(cmax * 1.15 + 1)]
     name = str(rng.choice(SAMPLE_NAMES))
     spec = PlotSpec(
         id=fig_id, kind="hist1d",
-        x=AxisSpec(q.to_dict(), q.label(), "linear", [float(edges[0]), float(edges[-1])]),
+        x=AxisSpec(q.to_dict(), q.label(), b["scale"], [float(edges[0]), float(edges[-1])]),
         y=AxisSpec({"name": "entries", "symbol": "N", "unit": "", "lo": 0.0, "hi": float(cmax), "log": ylog},
-                   entries_axis(edges, q), "log" if ylog else "linear", ylim),
+                   entries_label(edges, q, b["binning"]), "log" if ylog else "linear", ylim),
         series=[SeriesSpec(name=name, generator=dict(gen, n_generated=n))],
         legend_loc=str(rng.choice(["upper right", "upper left", "best"])),
         figsize=[float(rng.choice([4.0, 4.5, 5.0, 6.0])), float(rng.choice([3.0, 3.5, 4.0]))],
+        extra={} if b["binning"] == "equal" else {"x_binning": b["binning"]},
     )
     return spec, {"edges": edges, "counts": counts.astype(int)}

@@ -151,12 +151,18 @@ def _contour(spec, data):
     return [_xy_panel(spec)], series, t, extra
 
 
+def _binning(spec) -> dict:
+    """Non-equidistant bins are flagged (x_binning / y_binning: "variable", or "log" for bins
+    equal in log10); no flag means equal bins on the axis's scale."""
+    return {k: spec.extra[k] for k in ("x_binning", "y_binning") if spec.extra.get(k)}
+
+
 def _hist1d(spec, data):
     t = _Table()
     e = data["edges"]
     for lo, hi, n in zip(e[:-1], e[1:], data["counts"]):
         t.add(0, x_lo=lo, x_hi=hi, y=n)
-    return [_xy_panel(spec)], [Series(spec.series[0].name, "hist")], t, {}
+    return [_xy_panel(spec)], [Series(spec.series[0].name, "hist")], t, _binning(spec)
 
 
 def _hist_stacked(spec, data):
@@ -167,7 +173,7 @@ def _hist_stacked(spec, data):
         for lo, hi, n in zip(e[:-1], e[1:], counts):
             t.add(i, x_lo=lo, x_hi=hi, y=n)
     # y holds each component's own counts; the drawing stacks them in series order.
-    return [_xy_panel(spec)], series, t, {"stacked": True}
+    return [_xy_panel(spec)], series, t, {"stacked": True, **_binning(spec)}
 
 
 def _hist2d(spec, data):
@@ -249,7 +255,7 @@ def _ratio(spec, data):
     for x, d, r, re in zip(centres, data["data"], data["ratio"], data["ratio_err"]):
         if d > 0 and _f(r) is not None:
             t.add(2, x=x, y=r, ey_lo=re, ey_hi=re)
-    return panels, series, t, {"height_ratios": list(ex["height_ratios"])}
+    return panels, series, t, {"height_ratios": list(ex["height_ratios"]), **_binning(spec)}
 
 
 def _scatter(spec, data):
