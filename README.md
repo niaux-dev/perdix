@@ -69,9 +69,28 @@ Each paper lands in `out/paper_<seed>/`:
 | `data/figNN.csv`, `specs/figNN.json` | exact plotted data and the plot spec |
 | `data/tabNN.csv`, `specs/tabNN.json` | table cells as printed, plus raw values |
 | `mneme/figNN.mneme.json` or `.parquet` | the figure as a Mneme item (see below) |
-| `figures/figNN.pdf`, `.png` | rendered figures |
+| `figures/figNN.pdf`, `.png` | rendered figures (`root` style: also `.svg` and `.root`) |
 | `latex/` | `main_vector.tex`, `main_raster.tex`, table sources |
 | `paper_vector.pdf`, `paper_raster.pdf` | the two paper variants |
+
+### Figure styles: matplotlib and real ROOT
+
+Figures are drawn by a pluggable figure style; the truth (data, spec, Mneme item) does not
+depend on it. `matplotlib` is the default. `root` draws every plot kind with real ROOT through
+PyROOT (TGraph, TGraphErrors, TH1D, THStack, TH2D, TPie, TGaxis, divided canvases, ...) and
+saves what ROOT itself writes: PDF, SVG, PNG and a `.root` file with the canvas and the drawn
+objects. It needs PyROOT (`pip install 'perdix[root]'`, ROOT's PyPI wheel, Python >= 3.11; a
+conda-forge `root` works as well):
+
+```bash
+perdix plot --kind hist1d --style root --seed 1 --out out/
+perdix generate --style root --seed 1 --out out/        # or figure_style: root in the config
+```
+
+ROOT's own output is kept, with three changes for reproducible files: the PDF page is the
+canvas (ROOT prints on an A4 sheet, the canvas in ROOT's CropBox), the PDF/SVG creation dates
+are fixed and the `.root` file is written with ROOT's `reproducible` option. The same seed
+gives the same bytes.
 
 ### Mneme items and catalogue
 
@@ -99,12 +118,14 @@ Tables are not Mneme items yet (Mneme v1 has plots only).
 1. `src/perdix/plots/kinds/<kind>.py`: a generator `make(fig_id, rng) -> (PlotSpec, data)` and a
    `facts(spec, data)` function (what the text may say, with the quoted numbers), registered
    with `@register_plot(...)`. Modules in that folder are loaded automatically.
-2. `src/perdix/plots/styles/matplotlib/kinds/<kind>.py`: the drawer, registered with `@drawer("<kind>")`.
+2. `src/perdix/plots/styles/matplotlib/kinds/<kind>.py` and `src/perdix/plots/styles/root/kinds/<kind>.py`:
+   the drawers, registered with `@drawer("<kind>")` (`tests/test_style_root.py` checks every
+   kind with ROOT).
 3. A converter to Mneme (description + long table) in `CONVERTERS` in `src/perdix/truth/to_mneme.py`.
 4. `tests/test_plot_<kind>.py`: call `check_plot_kind("<kind>", tmp_path)` (saved data is exact,
    files are valid, same seed gives the same bytes, works inside a paper) plus checks for the kind.
 5. Remove the kind from `PLANNED_PLOTS` in `src/perdix/inventory.py` and run
    `perdix list --markdown > docs/generators.md`.
 
-CI (`.github/workflows/tests.yml`) runs the tests on Python 3.10-3.13, and once more with
-LaTeX installed so the PDF tests run too; it uploads a small sample corpus as an artifact.
+CI (`.github/workflows/tests.yml`) runs the tests on Python 3.10-3.13, once more with
+LaTeX installed so the PDF tests run too, and once with PyROOT for the `root` style; it uploads a small sample corpus as an artifact.

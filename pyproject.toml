@@ -21,6 +21,9 @@ dependencies = [
 # The gallery site (tools/build_gallery.py) shows plots as Polyidus flip cards. Only the
 # gallery and its test use Polyidus; the generator does not import it.
 gallery = ["polyidus @ git+https://github.com/niaux-dev/polyidus@ea0dcad98433c4ad75728aac4a6bf0fec1d2a119"]
+# The `root` figure style draws with real ROOT through PyROOT. ROOT's PyPI wheels are new
+# (6.42 is an alpha, Python >= 3.11); conda-forge's `root` package works as well.
+root = ["root>=6.42.0a1; python_version >= '3.11'"]
 dev = ["pytest>=7", "perdix[gallery]"]
 
 [project.scripts]

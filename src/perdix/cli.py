@@ -38,12 +38,15 @@ def main(argv: list[str] | None = None) -> int:
     catalogue(g)
     g.add_argument("--config", type=Path, default=None)
     g.add_argument("--no-pdf", action="store_true", help="skip latexmk")
+    g.add_argument("--style", default=None,
+                   help="figure style for all figures (overrides figure_style in the config)")
 
     p = sub.add_parser("plot", help="generate single figures with their truth (no paper)")
     seeds(p)
     catalogue(p)
     p.add_argument("--kind", default="line", help="plot kind, see `perdix list`")
-    p.add_argument("--style", default="matplotlib")
+    p.add_argument("--style", default="matplotlib",
+                   help="figure style: matplotlib, or root (real ROOT output, needs PyROOT)")
     p.add_argument("--dpi", type=int, default=150)
 
     t = sub.add_parser("table", help="generate single tables with their truth (no paper)")
@@ -75,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
                 cfg = Config.load(args.config)
                 if args.no_pdf:
                     cfg.build_pdf = False
+                if args.style:
+                    cfg.figure_style = args.style
                 print(generate(s, cfg, args.out, cat))
             elif args.cmd == "plot":
                 from perdix.items import generate_plot

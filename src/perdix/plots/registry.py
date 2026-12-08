@@ -6,8 +6,8 @@ figure shows (with the numbers it may quote), and the format of the saved data.
 `perdix list` and docs/generators.md are built from this registry; a test checks
 that the doc is current.
 
-Adding a kind = one module in perdix/plots/kinds/, one drawer in
-perdix/plots/styles/matplotlib/kinds/, one Mneme converter in perdix.truth.to_mneme,
+Adding a kind = one module in perdix/plots/kinds/, one drawer per style in
+perdix/plots/styles/<style>/kinds/, one Mneme converter in perdix.truth.to_mneme,
 one test file, and removing it from
 PLANNED_PLOTS in perdix.inventory.
 """
@@ -42,7 +42,7 @@ PLOT_GENERATORS: dict[str, PlotGenerator] = {}
 
 
 def register_plot(kind: str, description: str, data_format: str, facts: FactsFn,
-                  file_format: str = "csv", styles: tuple[str, ...] = ("matplotlib",)):
+                  file_format: str = "csv", styles: tuple[str, ...] = ("matplotlib", "root")):
     if file_format not in ("csv", "json"):
         raise ValueError(f"file_format must be csv or json, not {file_format!r}")
 

@@ -56,7 +56,8 @@ def build_figure(bundle: Path, fid: str, number: int, kind: str, streams: Stream
     entry = {"id": fid, "number": number, "label": f"fig:{fid}", "kind": spec.kind,
              "style": style.name, "style_choices": choices,
              "spec": f"specs/{fid}.json", "data": data_file,
-             "files": {"vector": f"figures/{fid}.pdf", "raster": f"figures/{fid}.png"}}
+             "files": {"vector": f"figures/{fid}.pdf", "raster": f"figures/{fid}.png",
+                       **{k: f"figures/{fid}.{ext}" for k, ext in style.extra_files.items()}}}
     item = plot_item(spec, data, seed=streams.seed, bundle=bundle.name, figure=fid, number=number,
                      rendered=list(entry["files"].values()))
     item, rel = write_item(item, bundle, fid, catalogue)

@@ -44,7 +44,7 @@ def _generate(seed: int, config: Config, out_root: Path, catalogue) -> Path:
         for _ in range(count):
             n += 1
             spec, data, entry = build_figure(bundle, f"fig{n:02d}", n, kind, rng,
-                                             "matplotlib", config.raster_dpi, catalogue)
+                                             config.figure_style, config.raster_dpi, catalogue)
             figures.append((spec, data))
             fig_entries.append(entry)
 

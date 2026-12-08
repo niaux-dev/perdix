@@ -1,5 +1,6 @@
 # Perdix generation config (milestone 1)
 text_provider: template     # template (offline); acp / api come in milestone 3
+figure_style: matplotlib   # matplotlib, or root (drawn by real ROOT via PyROOT; pip install perdix[root])
 figures:
   line: 1                   # number of line plots
 tables: 1                   # number of numeric tables
