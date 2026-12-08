@@ -20,6 +20,10 @@ def draw_hist2d(canvas, spec, data, rng, ctx):
     ROOT.gStyle.SetPalette(getattr(ROOT, PALETTES[palette]))
     canvas.SetGrid(0, 0)
     canvas.SetRightMargin(0.16)
+    if spec.x.scale == "log":
+        canvas.SetLogx()
+    if spec.y.scale == "log":
+        canvas.SetLogy()
     xe, ye = as_doubles(data["x_edges"]), as_doubles(data["y_edges"])
     h = ctx["keep"](ROOT.TH2D("hist2d", "", len(xe) - 1, xe, len(ye) - 1, ye))
     for ix, col in enumerate(data["counts"]):

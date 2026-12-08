@@ -182,7 +182,7 @@ def _hist2d(spec, data):
     for ix in range(len(xe) - 1):
         for iy in range(len(ye) - 1):
             t.add(0, x_lo=xe[ix], x_hi=xe[ix + 1], y_lo=ye[iy], y_hi=ye[iy + 1], z=c[ix][iy])
-    extra = {"z_label": spec.extra.get("z_label"), "z_scale": spec.extra.get("z_scale")}
+    extra = {"z_label": spec.extra.get("z_label"), "z_scale": spec.extra.get("z_scale"), **_binning(spec)}
     return [_xy_panel(spec)], [Series(spec.series[0].name, "cells")], t, extra
 
 
