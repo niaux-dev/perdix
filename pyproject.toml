@@ -14,13 +14,13 @@ dependencies = [
   "jinja2>=3.1",
   "pyyaml>=6.0",
   # Mneme, the Daedalus common data model (figures are written as Mneme items).
-  "mneme @ git+https://github.com/niaux-dev/mneme@f912445546e2dcda0140ed7732491d74f17d1eac",
+  "mneme @ git+https://github.com/niaux-dev/mneme@39e3e405740fb761ed763cca6dc4cf3b6629e0bd",
 ]
 
 [project.optional-dependencies]
 # The gallery site (tools/build_gallery.py) shows plots as Polyidus flip cards. Only the
 # gallery and its test use Polyidus; the generator does not import it.
-gallery = ["polyidus @ git+https://github.com/niaux-dev/polyidus@68e9575650e7a37c02400002d5ae706a548d9611"]
+gallery = ["polyidus @ git+https://github.com/niaux-dev/polyidus@ea0dcad98433c4ad75728aac4a6bf0fec1d2a119"]
 dev = ["pytest>=7", "perdix[gallery]"]
 
 [project.scripts]
