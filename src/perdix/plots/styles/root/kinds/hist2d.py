@@ -6,7 +6,7 @@ import ROOT
 
 from perdix.plots.styles.root import as_doubles, drawer, tlatex
 
-PALETTES = {"bird": "kBird", "viridis": "kViridis", "inferno": "kInferno", "cividis": "kCividis",
+PALETTES = {"bird": "kBird", "viridis": "kViridis", "black body": "kBlackBody", "cividis": "kCividis",
             "deep sea": "kDeepSea", "rainbow": "kRainBow", "dark body radiator": "kDarkBodyRadiator"}
 
 
@@ -29,8 +29,8 @@ def draw_hist2d(canvas, spec, data, rng, ctx):
     h.GetYaxis().SetTitle(tlatex(spec.y.label))
     h.GetZaxis().SetTitle(tlatex(spec.extra["z_label"]))
     h.GetZaxis().SetTitleOffset(1.3)
-    h.GetXaxis().SetRangeUser(*spec.x.lim)
-    h.GetYaxis().SetRangeUser(*spec.y.lim)
+    # the axes span the bins (spec lim = first and last edge); SetRangeUser on the last edge
+    # would take in the overflow bin and draw one empty bin too many
     if log_z:
         canvas.SetLogz()
         h.SetMinimum(1)
