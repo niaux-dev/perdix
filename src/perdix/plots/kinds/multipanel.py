@@ -6,7 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
-from perdix.plots.axes import axis_rng, can_log
+from perdix.plots.axes import axis_rng, can_log, log_lim
 from perdix.plots.facts import fmt, join_names, unit
 from perdix.plots.kinds.line import SERIES_NAMES
 from perdix.plots.registry import register_plot
@@ -73,7 +73,7 @@ def make_multipanel(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, di
             gens.append(dict(g, panel=k, series=name))
         allv = np.concatenate(list(series.values()))
         pad = 0.08 * (allv.max() - allv.min() or 1)
-        lim = [float(allv.min() / 1.3), float(allv.max() * 1.3)] if ylog else \
+        lim = log_lim(allv.min() / 1.3, allv.max() * 1.3) if ylog else \
             [float(allv.min() - pad), float(allv.max() + pad)]
         label = f"({chr(ord('a') + k)})"
         panels_spec.append({"label": label, "y": {"quantity": qy.to_dict(), "label": qy.label(),

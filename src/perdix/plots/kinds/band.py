@@ -6,7 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
-from perdix.plots.axes import axis_rng, can_log
+from perdix.plots.axes import axis_rng, can_log, log_lim
 from perdix.plots.facts import fmt, join_names, unit
 from perdix.plots.kinds.line import LEGEND_LOCS
 from perdix.plots.registry import register_plot
@@ -92,7 +92,7 @@ def make_band(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str
     if "points" in cols:
         allv = np.concatenate([allv, cols["points"] + cols["points:err"], cols["points"] - cols["points:err"]])
     pad = 0.08 * (allv.max() - allv.min() or 1)
-    ylim = [float(allv.min() / 1.3), float(allv.max() * 1.3)] if ylog else \
+    ylim = log_lim(allv.min() / 1.3, allv.max() * 1.3) if ylog else \
         [float(allv.min() - pad), float(allv.max() + pad)]
     spec = PlotSpec(
         id=fig_id, kind="band",

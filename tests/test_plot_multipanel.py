@@ -25,3 +25,7 @@ def test_multipanel(tmp_path):
 def test_multipanel_axes():
     seen = options_seen("multipanel", lambda s: tuple(p["y"]["scale"] for p in s.extra["panels"]))
     assert {sc for t in seen for sc in t} == {"linear", "log"}
+    # a log axis spans at least a factor 5 (over less it cannot be told from a linear one)
+    spans = options_seen("multipanel", lambda s: tuple(
+        p["y"]["lim"][1] / p["y"]["lim"][0] for p in s.extra["panels"] if p["y"]["scale"] == "log"))
+    assert min(r for t in spans for r in t) >= 5 * (1 - 1e-9)

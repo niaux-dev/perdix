@@ -26,6 +26,17 @@ def can_log(q: Quantity, min_ratio: float = 10.0) -> bool:
     return q.lo > 0 and q.hi / q.lo >= min_ratio
 
 
+def log_lim(lo: float, hi: float, min_ratio: float = 5.0) -> list[float]:
+    """Log axis limits around [lo, hi], widened about their geometric middle to span at least
+    `min_ratio`: over less, a log axis has two or three ticks and cannot be told from a
+    linear one."""
+    r = hi / lo
+    if r < min_ratio:
+        f = np.sqrt(min_ratio / r)
+        lo, hi = lo / f, hi * f
+    return [float(lo), float(hi)]
+
+
 def log_edges(lo: float, hi: float, nbins: int) -> np.ndarray:
     """`nbins` bins of equal width in log10 from lo to hi (6 significant digits)."""
     return round_sig(np.geomspace(lo, hi, nbins + 1), 6)
