@@ -121,9 +121,10 @@ def frame(pad, x: AxisSpec | None, y: AxisSpec | None, title: str | None = None,
     x0, x1 = x.lim if x is not None else (0.0, 1.0)
     y0, y1 = y.lim if y is not None else (0.0, 1.0)
     h = pad.DrawFrame(x0, y0, x1, y1)
-    # a log axis over less than two decades has few or no labels unless ROOT adds the 2..9 x 10^n
+    # a log axis over less than a decade has one label or none unless ROOT adds the 2..9 x 10^n
+    # (over more, the extra labels crowd into each other)
     for a, ax in ((x, h.GetXaxis()), (y, h.GetYaxis())):
-        if a is not None and a.scale == "log" and a.lim[1] / a.lim[0] < 100:
+        if a is not None and a.scale == "log" and a.lim[1] / a.lim[0] < 10:
             ax.SetMoreLogLabels()
     if x is not None and x_label:
         h.GetXaxis().SetTitle(tlatex(x.label))

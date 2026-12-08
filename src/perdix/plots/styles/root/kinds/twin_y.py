@@ -62,7 +62,7 @@ def draw_twin_y(canvas, spec, data, rng, ctx):
     x1 = spec.x.lim[1]
     axis = ctx["keep"](ROOT.TGaxis(x1, y0, x1, y1, r0, r1, 510, "+LG" if y2["scale"] == "log" else "+L"),
                        store=False)
-    if y2["scale"] == "log" and r1 / r0 < 100:
+    if y2["scale"] == "log" and r1 / r0 < 10:
         axis.SetMoreLogLabels()
     axis.SetTitle(tlatex(y2["label"]))
     axis.SetLabelFont(ctx["font"])
