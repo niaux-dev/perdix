@@ -6,7 +6,7 @@ import ROOT
 
 from perdix.plots.styles.root import as_doubles, drawer, tlatex
 
-PALETTES = {"bird": "kBird", "viridis": "kViridis", "inferno": "kInferno", "cividis": "kCividis",
+PALETTES = {"bird": "kBird", "viridis": "kViridis", "black body": "kBlackBody", "cividis": "kCividis",
             "deep sea": "kDeepSea", "rainbow": "kRainBow", "dark body radiator": "kDarkBodyRadiator"}
 
 
