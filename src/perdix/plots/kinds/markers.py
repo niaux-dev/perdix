@@ -6,6 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
+from perdix.plots.axes import axis_rng, can_log
 from perdix.plots.facts import fmt, join_names, unit
 from perdix.plots.kinds.line import LEGEND_LOCS, SERIES_NAMES
 from perdix.plots.registry import register_plot
@@ -44,7 +45,7 @@ def markers_facts(spec: PlotSpec, data: dict) -> dict:
 @register_plot(
     "markers",
     description="1-3 series of data points with symmetric y error bars (optional x error bars); "
-                "6-25 points; linear or log axes",
+                "6-25 points; linear or log x, linear or log y (relative errors)",
     data_format="CSV, column x (and xerr if present), per series a value column and a '<series>:yerr' column",
     facts=markers_facts,
 )
@@ -52,6 +53,7 @@ def make_markers_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, 
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]
     qy = Y_QUANTITIES[rng.integers(len(Y_QUANTITIES))]
     xlog = bool(qx.log and qx.lo > 0 and rng.random() < 0.5)
+    ylog = bool(can_log(qy) and axis_rng(rng).random() < 0.3)
 
     n = int(rng.integers(6, 26))
     x = np.geomspace(qx.lo, qx.hi, n) if xlog else np.linspace(qx.lo, qx.hi, n)
@@ -72,8 +74,10 @@ def make_markers_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, 
     rel_err = float(rng.uniform(0.02, 0.08))
     series = []
     for name in names:
-        y, gen = draw_series(rng, x, u, qy.lo, qy.hi, noise=rel_err / 2)
-        err = round_sig(np.abs(rng.normal(rel_err, rel_err / 4, n)) * (qy.hi - qy.lo) + 1e-3 * (qy.hi - qy.lo))
+        y, gen = draw_series(rng, x, u, qy.lo, qy.hi, noise=rel_err / 2, log=ylog)
+        rel = np.abs(rng.normal(rel_err, rel_err / 4, n))
+        # on a log axis the errors are relative (and below the value, so the bar stays positive)
+        err = round_sig(np.minimum(3 * rel, 0.6) * y if ylog else rel * (qy.hi - qy.lo) + 1e-3 * (qy.hi - qy.lo))
         columns[name] = y
         columns[f"{name}:yerr"] = err
         series.append(SeriesSpec(name=name, generator=dict(gen, rel_err=rel_err)))
@@ -81,12 +85,13 @@ def make_markers_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, 
     lo = min(float((columns[s.name] - columns[f"{s.name}:yerr"]).min()) for s in series)
     hi = max(float((columns[s.name] + columns[f"{s.name}:yerr"]).max()) for s in series)
     pad = 0.08 * (hi - lo or 1.0)
+    ylim = [lo / 1.3, hi * 1.3] if ylog else [lo - pad, hi + pad]
     xpad = 0.03 * (x.max() - x.min())
     xlim = [float(x.min() / 1.15), float(x.max() * 1.15)] if xlog else [float(x.min() - xpad), float(x.max() + xpad)]
     spec = PlotSpec(
         id=fig_id, kind="markers",
         x=AxisSpec(qx.to_dict(), qx.label(), "log" if xlog else "linear", xlim),
-        y=AxisSpec(qy.to_dict(), qy.label(), "linear", [lo - pad, hi + pad]),
+        y=AxisSpec(qy.to_dict(), qy.label(), "log" if ylog else "linear", ylim),
         series=series,
         legend_loc=str(rng.choice(LEGEND_LOCS)),
         figsize=[float(rng.choice([4.0, 4.5, 5.0, 6.0])), float(rng.choice([3.0, 3.5, 4.0]))],

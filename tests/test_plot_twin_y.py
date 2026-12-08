@@ -1,6 +1,6 @@
 import numpy as np
 
-from kind_checks import check_plot_kind
+from kind_checks import check_plot_kind, options_seen
 
 
 def test_twin_y(tmp_path):
@@ -12,3 +12,10 @@ def test_twin_y(tmp_path):
         assert np.all((left >= lo) & (left <= hi))
         lo2, hi2 = spec.extra["y2"]["lim"]
         assert np.all((right >= lo2) & (right <= hi2))
+
+
+def test_twin_y_axes():
+    seen = options_seen("twin_y", lambda s: (s.x.scale, s.y.scale, s.extra["y2"]["scale"]), seeds=range(100))
+    assert {(a, b) for _, a, b in seen} == {("linear", "linear"), ("log", "linear"), ("linear", "log"),
+                                            ("log", "log")}
+    assert {x for x, _, _ in seen} == {"linear", "log"}

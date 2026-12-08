@@ -1,6 +1,6 @@
 import numpy as np
 
-from kind_checks import check_plot_kind
+from kind_checks import check_plot_kind, options_seen
 
 
 def test_multipanel(tmp_path):
@@ -20,3 +20,8 @@ def test_multipanel(tmp_path):
                 assert len(v) == len(x) and np.all((v >= lo) & (v <= hi))
         assert len({p["y"]["quantity"]["name"] for p in spec.extra["panels"]}) == rows * cols
     assert len(layouts) >= 3
+
+
+def test_multipanel_axes():
+    seen = options_seen("multipanel", lambda s: tuple(p["y"]["scale"] for p in s.extra["panels"]))
+    assert {sc for t in seen for sc in t} == {"linear", "log"}

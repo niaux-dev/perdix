@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from perdix.data.quantities import TABLE_QUANTITIES
+from perdix.plots.axes import axis_rng, can_log
 from perdix.plots.facts import fmt, unit
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
@@ -42,7 +43,8 @@ def contour_facts(spec: PlotSpec, data: dict) -> dict:
 @register_plot(
     "contour",
     description="confidence-region contours (68/95/99% CL of -2 Delta lnL) of a correlated, optionally "
-                "skewed 2D likelihood on a 40-80 point grid; contour lines or filled; best-fit marker",
+                "skewed 2D likelihood on a 40-80 point grid; linear or log axes; contour lines or filled; "
+                "best-fit marker",
     data_format="JSON: x (nx grid points), y (ny), z[ix][iy] (-2 Delta lnL), levels, level_names, best_fit [x, y]",
     facts=contour_facts,
     file_format="json",
@@ -51,13 +53,20 @@ def make_contour(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]
     i, j = rng.choice(len(TABLE_QUANTITIES), size=2, replace=False)
     qx, qy = TABLE_QUANTITIES[i], TABLE_QUANTITIES[j]
     nx, ny = int(rng.integers(40, 81)), int(rng.integers(40, 81))
-    x = np.round(np.linspace(qx.lo, qx.hi, nx), 8)
-    y = np.round(np.linspace(qy.lo, qy.hi, ny), 8)
+    arng = axis_rng(rng)
+    xlog = bool(can_log(qx) and arng.random() < 0.25)
+    ylog = bool(can_log(qy) and arng.random() < 0.25)
+    # on a log axis the grid is equal in log10 and the likelihood is Gaussian in log10
+    x = np.round(np.geomspace(qx.lo, qx.hi, nx) if xlog else np.linspace(qx.lo, qx.hi, nx), 8)
+    y = np.round(np.geomspace(qy.lo, qy.hi, ny) if ylog else np.linspace(qy.lo, qy.hi, ny), 8)
     mu = rng.uniform(0.35, 0.65, 2)
     sig = rng.uniform(0.06, 0.14, 2)
     rho = float(rng.uniform(-0.8, 0.8))
     skew = float(rng.choice([0.0, rng.uniform(-1.5, 1.5)]))
-    U, V = np.meshgrid((x - qx.lo) / (qx.hi - qx.lo), (y - qy.lo) / (qy.hi - qy.lo), indexing="ij")
+    def unit_coord(v, q, log):
+        return np.log(v / q.lo) / np.log(q.hi / q.lo) if log else (v - q.lo) / (q.hi - q.lo)
+
+    U, V = np.meshgrid(unit_coord(x, qx, xlog), unit_coord(y, qy, ylog), indexing="ij")
     a = (U - mu[0]) / sig[0]
     b = (V - mu[1]) / sig[1] - skew * a ** 2 * sig[0]          # banana-shaped for skew != 0
     z = (a ** 2 - 2 * rho * a * b + b ** 2) / (1 - rho ** 2)
@@ -67,8 +76,8 @@ def make_contour(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]
     names = list(LEVELS_2D)[:nlev]
     spec = PlotSpec(
         id=fig_id, kind="contour",
-        x=AxisSpec(qx.to_dict(), qx.label(), "linear", [float(x[0]), float(x[-1])]),
-        y=AxisSpec(qy.to_dict(), qy.label(), "linear", [float(y[0]), float(y[-1])]),
+        x=AxisSpec(qx.to_dict(), qx.label(), "log" if xlog else "linear", [float(x[0]), float(x[-1])]),
+        y=AxisSpec(qy.to_dict(), qy.label(), "log" if ylog else "linear", [float(y[0]), float(y[-1])]),
         series=[SeriesSpec(name="likelihood", generator={"mean": mu.tolist(), "sigma": sig.tolist(),
                                                           "rho": rho, "skew": skew})],
         legend_loc=str(rng.choice(["upper right", "upper left", "lower right", "lower left"])),

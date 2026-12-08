@@ -6,6 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
+from perdix.plots.axes import axis_rng, can_log
 from perdix.plots.facts import fmt, join_names, unit
 from perdix.plots.kinds.line import SERIES_NAMES
 from perdix.plots.registry import register_plot
@@ -46,7 +47,7 @@ def multipanel_facts(spec: PlotSpec, data: dict) -> dict:
 @register_plot(
     "multipanel",
     description="grid of 2-4 line panels (1x2, 2x1, 1x3, 3x1 or 2x2) sharing one x quantity, each with its own "
-                "y quantity and 1-3 series, panels labelled (a), (b), ...; shared or repeated x labels",
+                "y quantity (linear or log) and 1-3 series, panels labelled (a), (b), ...; shared or repeated x labels",
     data_format="JSON: x (n), panels [{label, series {name: values (n)}}] in reading order; axes in the spec's extra.panels",
     facts=multipanel_facts,
     file_format="json",
@@ -62,17 +63,21 @@ def make_multipanel(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, di
     names = [str(v) for v in rng.choice(SERIES_NAMES, size=int(rng.integers(1, 4)), replace=False)]
     yqs = [Y_QUANTITIES[k] for k in rng.choice(len(Y_QUANTITIES), size=npan, replace=False)]
     panels_spec, panels_data, gens = [], [], []
+    arng = axis_rng(rng)
     for k, qy in enumerate(yqs):
+        ylog = bool(can_log(qy) and arng.random() < 0.25)
         series = {}
         for name in names:
-            y, g = draw_series(rng, x, u, qy.lo, qy.hi, noise=float(rng.choice([0.0, 0.01])))
+            y, g = draw_series(rng, x, u, qy.lo, qy.hi, noise=float(rng.choice([0.0, 0.01])), log=ylog)
             series[name] = y
             gens.append(dict(g, panel=k, series=name))
         allv = np.concatenate(list(series.values()))
         pad = 0.08 * (allv.max() - allv.min() or 1)
+        lim = [float(allv.min() / 1.3), float(allv.max() * 1.3)] if ylog else \
+            [float(allv.min() - pad), float(allv.max() + pad)]
         label = f"({chr(ord('a') + k)})"
-        panels_spec.append({"label": label, "y": {"quantity": qy.to_dict(), "label": qy.label(), "scale": "linear",
-                                                  "lim": [float(allv.min() - pad), float(allv.max() + pad)]}})
+        panels_spec.append({"label": label, "y": {"quantity": qy.to_dict(), "label": qy.label(),
+                                                  "scale": "log" if ylog else "linear", "lim": lim}})
         panels_data.append({"label": label, "series": series})
     rows, cols = layout
     spec = PlotSpec(

@@ -232,7 +232,8 @@ def _profile(spec, data):
                   ex_lo=half, ex_hi=half, ey_lo=e, ey_hi=e)
         entries[s.name] = [int(v) for v in data[f"{s.name}:entries"]]
     # Entries per bin are not drawn, but are part of the truth.
-    return [_xy_panel(spec)], [Series(s.name, "markers") for s in spec.series], t, {"entries": entries}
+    return [_xy_panel(spec)], [Series(s.name, "markers") for s in spec.series], t, \
+        {"entries": entries, **_binning(spec)}
 
 
 def _ratio(spec, data):

@@ -173,7 +173,7 @@ def check_binning(spec, edges, axis: str = "x") -> str:
         assert a.lim == [float(edges[0]), float(edges[-1])] or a.lim[0] <= edges[0] and edges[-1] <= a.lim[1]
     if binning == "equal":
         w = np.log10(edges) if a is not None and a.scale == "log" else edges
-        assert np.allclose(np.diff(w), w[1] - w[0], rtol=1e-4)
+        assert np.allclose(np.diff(w), w[1] - w[0], rtol=1e-2)  # edges are rounded
     elif binning == "log":
         assert a is None or a.scale == "log"
         assert np.allclose(np.diff(np.log10(edges)), np.log10(edges[1] / edges[0]), rtol=1e-3)

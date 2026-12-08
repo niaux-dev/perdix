@@ -1,6 +1,6 @@
 import numpy as np
 
-from kind_checks import check_plot_kind
+from kind_checks import check_plot_kind, options_seen
 
 
 def test_markers(tmp_path):
@@ -17,3 +17,8 @@ def test_markers(tmp_path):
         if "xerr" in data:
             assert np.all(data["xerr"] > 0)
         assert all("±" in st for st in facts["statements"])
+
+
+def test_markers_axes():
+    assert options_seen("markers", lambda s: (s.x.scale, s.y.scale)) == {
+        ("linear", "linear"), ("log", "linear"), ("linear", "log"), ("log", "log")}
