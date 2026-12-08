@@ -14,6 +14,7 @@ import yaml
 class Config:
     text_provider: str = "template"
     figures: dict[str, int] = field(default_factory=lambda: {"line": 1})
+    figure_style: str = "matplotlib"     # "matplotlib" or "root" (real ROOT, needs PyROOT)
     tables: int = 1
     raster_dpi: int = 150
     build_pdf: bool = True

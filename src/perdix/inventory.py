@@ -6,15 +6,17 @@
 from __future__ import annotations
 
 from perdix.plots.registry import all_plot_generators
-from perdix.plots.styles import matplotlib as _mpl_style  # noqa: F401
-from perdix.plots.styles.base import _REGISTRY as STYLES
 from perdix.tables.registry import TABLE_GENERATORS
 
 # Planned in PLAN.md; move an entry out of here when its generator is registered.
 PLANNED_PLOTS = {
 }
+STYLES = {
+    "matplotlib": "available",
+    "root": "available with PyROOT (`pip install 'perdix[root]'`): drawn by real ROOT, "
+            "saved as PDF, SVG, PNG and a .root file with the canvas and its objects",
+}
 PLANNED_STYLES = {
-    "hep": "ROOT look via mplhep",
     "office": "Excel/PowerPoint-like charts",
 }
 
@@ -30,7 +32,7 @@ def as_markdown() -> str:
     lines += ["", "## Plot generators (planned)", "", "| Kind | Description |", "|---|---|"]
     lines += [f"| `{k}` | {v} |" for k, v in planned.items()]
     lines += ["", "## Figure styles", "", "| Style | Status |", "|---|---|"]
-    lines += [f"| `{k}` | available |" for k in sorted(STYLES)]
+    lines += [f"| `{k}` | {v} |" for k, v in STYLES.items()]
     lines += [f"| `{k}` | planned: {v} |" for k, v in PLANNED_STYLES.items() if k not in STYLES]
     lines += ["", "## Table generators (available)", "", "| Kind | Description |", "|---|---|"]
     lines += [f"| `{t.kind}` | {t.description} |" for t in TABLE_GENERATORS.values()]

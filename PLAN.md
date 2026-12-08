@@ -45,7 +45,7 @@ perdix/
       styles/
         base.py             # FigureStyle interface: render(spec, data) -> PDF + PNG
         matplotlib/         # first style; one module per plot type
-        hep/                # later: ROOT look via mplhep (no ROOT dependency)
+        root/               # real ROOT via PyROOT (optional extra perdix[root])
         office/             # later: Excel/PowerPoint-like charts
     tables/
       render_latex.py       # table spec + data -> booktabs LaTeX
@@ -122,8 +122,9 @@ Plot types (first iteration):
   vector file and a PNG. The style and its own random choices (colours, markers, fonts, tick
   density, grid) are recorded in the manifest, so scoring can be split by style.
   1. `matplotlib` — first, default.
-  2. `hep` — ROOT look via mplhep's ROOT/ATLAS/CMS styles. No real ROOT output needed
-     (decision 2026-12-04): the look plus the saved data is what matters.
+  2. `root` — figures drawn by real ROOT through PyROOT (TGraph, TH1D, THStack, TH2D, TPie,
+     ...), saved by ROOT as PDF, SVG, PNG and a .root file (decision 2026-12-08, replaces the
+     mplhep look of 2026-12-04: real ROOT output makes the extraction tests realistic).
   3. `office` — Excel/PowerPoint-like charts. Start by imitating the look in matplotlib; later
      possibly real charts via openpyxl/python-pptx rendered with LibreOffice headless.
   A paper can mix styles, which is what real papers with copied-in figures look like.
@@ -235,7 +236,7 @@ The main score is the data: how closely the extracted numbers reproduce the save
 4. `perdix mcp` server (generate, truth, score); MCP sampling as an optional text provider.
 5. Layout variation, corpus mode (`--n 500`).
 6. Scoring module and report, with a trivial "oracle" extractor (reads truth) and a "null" extractor to validate the scorer.
-7. More figure styles: `hep` (mplhep), then `office`.
+7. More figure styles: `root` (real ROOT via PyROOT, done), then `office`.
 8. Fully scanned PDF variant with scan effects.
 9. Hook into Lynceus CI: a fixed benchmark corpus + score regression tracking.
 
@@ -243,6 +244,7 @@ The main score is the data: how closely the extracted numbers reproduce the save
 
 Decided (2026-12-04):
 - Figures: pluggable styles; matplotlib first, ROOT-style (mplhep look, no real ROOT) and office-like later.
+  Changed 2026-12-08 (Andi): real ROOT export via PyROOT instead of the mplhep look.
 - Text: LLM-generated. Default provider is a local coding agent driven over ACP (Agent Client Protocol); direct API as a fallback; MCP sampling optional. Perdix also offers an MCP server so agents can call it.
 - Repo home: `github.com/niaux-dev` is the organization for all Daedalus repositories.
 - Truth is about data, not layout: no page/bbox truth.
