@@ -3,6 +3,7 @@ second axis (TGaxis) on the right, the usual ROOT recipe for two y axes."""
 
 from __future__ import annotations
 
+import numpy as np
 import ROOT
 
 from perdix.plots.styles.root import MARKERS, as_doubles, drawer, frame, hex_color, legend, tlatex
@@ -36,7 +37,14 @@ def draw_twin_y(canvas, spec, data, rng, ctx):
     y2 = spec.extra["y2"]
     r0, r1 = y2["lim"]
     right_vals = as_doubles(data["right"])
-    mapped = y0 + (right_vals - r0) * (y1 - y0) / (r1 - r0)
+    # the right values at the same height on the left axis: the same fraction of each axis,
+    # taken in log10 on a log axis
+    t1 = np.log10 if spec.y.scale == "log" else (lambda v: v)
+    t2 = np.log10 if y2["scale"] == "log" else (lambda v: v)
+    frac = (t2(right_vals) - t2(r0)) / (t2(r1) - t2(r0))
+    mapped = t1(y0) + frac * (t1(y1) - t1(y0))
+    if spec.y.scale == "log":
+        mapped = 10.0 ** mapped
     right = ctx["keep"](ROOT.TGraph(len(x), x, as_doubles(mapped)))
     right.SetName("right_on_left_axis")
     right.SetTitle(y2["quantity"]["name"])
@@ -52,7 +60,10 @@ def draw_twin_y(canvas, spec, data, rng, ctx):
     raw.SetTitle(y2["quantity"]["name"])
 
     x1 = spec.x.lim[1]
-    axis = ctx["keep"](ROOT.TGaxis(x1, y0, x1, y1, r0, r1, 510, "+L"), store=False)
+    axis = ctx["keep"](ROOT.TGaxis(x1, y0, x1, y1, r0, r1, 510, "+LG" if y2["scale"] == "log" else "+L"),
+                       store=False)
+    if y2["scale"] == "log" and r1 / r0 < 10:
+        axis.SetMoreLogLabels()
     axis.SetTitle(tlatex(y2["label"]))
     axis.SetLabelFont(ctx["font"])
     axis.SetTitleFont(ctx["font"])

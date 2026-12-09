@@ -35,6 +35,8 @@ def draw_ratio(canvas, spec, data, rng, ctx):
 
     edges = as_doubles(data["edges"])
     top.cd()
+    if spec.x.scale == "log":
+        top.SetLogx()
     if spec.y.scale == "log":
         top.SetLogy()
     fr = top.DrawFrame(edges[0], spec.y.lim[0], edges[-1], spec.y.lim[1])

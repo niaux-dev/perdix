@@ -109,6 +109,18 @@ def test_root_file_holds_the_drawn_numbers(tmp_path):
         assert [h.GetBinContent(k + 1) for k in range(h.GetNbinsX())] == list(map(float, counts))
 
 
+@pytest.mark.parametrize("kind", ["ratio", "multipanel"])
+def test_root_pads_share_the_log_x_axis(kind, tmp_path):
+    """Kinds that split the canvas set the log x axis on every pad."""
+    gen = get_plot_generator(kind)
+    seed = next(s for s in range(100)
+                if gen.make("fig01", Streams(s).get("fig01/data"))[0].x.scale == "log")
+    canvas = _root_objects(generate_plot(seed, kind, tmp_path, style="root"))["canvas"]
+    pads = [p for p in canvas.GetListOfPrimitives() if p.InheritsFrom("TPad")]
+    assert len(pads) >= 2
+    assert all(p.GetLogx() == 1 for p in pads)
+
+
 def test_paper_with_root_figures(tmp_path):
     cfg = Config(figures={"hist1d": 1, "line": 1}, figure_style="root", build_pdf=False)
     paper = generate(5, cfg, tmp_path)

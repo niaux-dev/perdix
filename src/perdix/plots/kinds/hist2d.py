@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from perdix.data.quantities import HIST_QUANTITIES, X_QUANTITIES
+from perdix.data.quantities import HIST_LOG_QUANTITIES, HIST_QUANTITIES, X_QUANTITIES
+from perdix.plots.axes import axis_rng, log_edges, log_variable_edges, variable_edges
 from perdix.plots.facts import fmt, unit
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
@@ -38,10 +39,30 @@ def hist2d_facts(spec: PlotSpec, data: dict) -> dict:
     }
 
 
+def _axis_option(arng, q, edges, mu: float, other: str = ""):
+    """(quantity, edges, scale, binning) of one axis: equal bins (as drawn), variable bins, or a
+    log axis (a positive quantity over decades; equal or variable bins in log10)."""
+    r = float(arng.random())
+    if r < 0.15:
+        choices = [c for c in HIST_LOG_QUANTITIES if c.name != other]
+        q = choices[int(arng.integers(len(choices)))]
+        if arng.random() < 0.5:
+            return q, log_edges(q.lo, q.hi, len(edges) - 1), "log", "log"
+        return q, log_variable_edges(arng, q.lo, q.hi), "log", "variable"
+    if r < 0.35:
+        return q, variable_edges(arng, q.lo, q.hi, q.lo + mu * (q.hi - q.lo)), "linear", "variable"
+    return q, edges, "linear", "equal"
+
+
+def _to_axis(q, scale: str, u: np.ndarray) -> np.ndarray:
+    return q.lo * (q.hi / q.lo) ** u if scale == "log" else q.lo + u * (q.hi - q.lo)
+
+
 @register_plot(
     "hist2d",
     description="2D histogram (8-60 bins per axis) of a correlated Gaussian, optionally on a flat "
-                "background; colour map with colour bar, linear or log colour scale",
+                "background; each axis with equal or variable bins, or log (equal or variable bins in "
+                "log10); colour map with colour bar, linear or log colour scale",
     data_format="JSON: x_edges (nx+1), y_edges (ny+1), counts[ix][iy] (nx x ny, integers)",
     facts=hist2d_facts,
     file_format="json",
@@ -60,16 +81,21 @@ def make_hist2d(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     bkg = float(rng.choice([0.0, 0.0, 0.1, 0.3]))
     nb = rng.binomial(n, bkg)
     pts = np.concatenate([rng.multivariate_normal(mu, cov, n - nb), rng.uniform(0, 1, (nb, 2))])
-    x = qx.lo + pts[:, 0] * (qx.hi - qx.lo)
-    y = qy.lo + pts[:, 1] * (qy.hi - qy.lo)
+    arng = axis_rng(rng)
+    ax_x = _axis_option(arng, qx, xe, float(mu[0]), other=qy.name)
+    ax_y = _axis_option(arng, qy, ye, float(mu[1]), other=ax_x[0].name)
+    axes = [ax_x, ax_y]
+    (qx, xe, xscale, xbin), (qy, ye, yscale, ybin) = axes
+    x, y = (_to_axis(q, sc, pts[:, k]) for k, (q, _, sc, _) in enumerate(axes))
     counts, _, _ = np.histogram2d(x, y, bins=[xe, ye])
+    binning = {f"{a}_binning": b for a, b in (("x", xbin), ("y", ybin)) if b != "equal"}
     spec = PlotSpec(
         id=fig_id, kind="hist2d",
-        x=AxisSpec(qx.to_dict(), qx.label(), "linear", [float(xe[0]), float(xe[-1])]),
-        y=AxisSpec(qy.to_dict(), qy.label(), "linear", [float(ye[0]), float(ye[-1])]),
+        x=AxisSpec(qx.to_dict(), qx.label(), xscale, [float(xe[0]), float(xe[-1])]),
+        y=AxisSpec(qy.to_dict(), qy.label(), yscale, [float(ye[0]), float(ye[-1])]),
         series=[SeriesSpec(name="entries", generator={
             "n_generated": n, "mean": mu.tolist(), "sigma": sig.tolist(), "rho": rho, "background_frac": bkg})],
         figsize=[float(rng.choice([4.5, 5.0, 5.5])), float(rng.choice([3.5, 4.0, 4.5]))],
-        extra={"z_label": "Entries", "z_scale": "log" if rng.random() < 0.3 else "linear"},
+        extra={"z_label": "Entries", "z_scale": "log" if rng.random() < 0.3 else "linear", **binning},
     )
     return spec, {"x_edges": xe, "y_edges": ye, "counts": counts.astype(int)}

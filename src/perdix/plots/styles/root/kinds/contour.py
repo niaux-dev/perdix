@@ -11,15 +11,17 @@ from perdix.plots.styles.root import LINESTYLES, as_doubles, drawer, frame, hex_
 BEST_FIT_MARKERS = [29, 34, 5, 20]   # star, cross, x, circle
 
 
-def _edges(centres: np.ndarray) -> np.ndarray:
-    mid = 0.5 * (centres[1:] + centres[:-1])
-    return np.concatenate([[2 * centres[0] - mid[0]], mid, [2 * centres[-1] - mid[-1]]])
-
-
 def contour_graphs(x, y, z, levels) -> list[list]:
-    """ROOT's contour lines of z (on the grid points x, y) at `levels`: per level a list of TGraphs."""
-    xe, ye = as_doubles(_edges(np.asarray(x))), as_doubles(_edges(np.asarray(y)))
-    h = ROOT.TH2D("deltaLL", "", len(xe) - 1, xe, len(ye) - 1, ye)
+    """ROOT's contour lines of z (on the grid points x, y) at `levels`: per level a list of TGraphs.
+
+    ROOT contours a TH2 between its bin centres. The histogram is booked in grid-index space
+    (bin i centred on i), so its centres are the grid points for any grid (also one equal in
+    log10), and the lines are mapped back piecewise linearly: linear between grid points in
+    the data, as matplotlib's contours are.
+    """
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    nx, ny = len(x), len(y)
+    h = ROOT.TH2D("deltaLL", "", nx, -0.5, nx - 0.5, ny, -0.5, ny - 0.5)
     for ix, col in enumerate(z):
         for iy, v in enumerate(col):
             h.SetBinContent(ix + 1, iy + 1, float(v))
@@ -28,7 +30,16 @@ def contour_graphs(x, y, z, levels) -> list[list]:
     h.Draw("CONT LIST")
     scratch.Update()
     found = ROOT.gROOT.GetListOfSpecials().FindObject("contours")
-    graphs = [[g.Clone() for g in found.At(k)] for k in range(len(levels))]
+    graphs = []
+    for k in range(len(levels)):
+        per_level = []
+        for g in found.At(k):
+            n = g.GetN()
+            gi = np.frombuffer(g.GetX(), dtype=float, count=n)
+            gj = np.frombuffer(g.GetY(), dtype=float, count=n)
+            gx, gy = np.interp(gi, np.arange(nx), x), np.interp(gj, np.arange(ny), y)
+            per_level.append(ROOT.TGraph(n, as_doubles(gx), as_doubles(gy)))
+        graphs.append(per_level)
     scratch.Close()
     return graphs
 

@@ -9,6 +9,10 @@ from perdix.plots.spec import AxisSpec
 from perdix.plots.styles.root import MARKERS, as_doubles, drawer, frame, hex_color, legend, pad_text_size, size_axes, tlatex
 
 
+# bold variant of each font (ROOT font 15 = 132 + 20 is the Symbol font, not bold Times)
+BOLD = {42: 62, 132: 22}
+
+
 @drawer("multipanel", manages_pads=True)
 def draw_multipanel(canvas, spec, data, rng, ctx):
     marker = MARKERS[int(rng.integers(len(MARKERS)))]
@@ -50,7 +54,7 @@ def draw_multipanel(canvas, spec, data, rng, ctx):
             entries.append((g, nm, "lp"))
         lab = ctx["keep"](ROOT.TLatex(), store=False)
         lab.SetNDC()
-        lab.SetTextFont(ctx["font"] + 20)          # bold variant of the font
+        lab.SetTextFont(BOLD[ctx["font"]])
         lab.SetTextSize(ts)
         if label_pos == "inside":
             lab.SetTextAlign(13)

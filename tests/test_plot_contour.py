@@ -1,6 +1,6 @@
 import numpy as np
 
-from kind_checks import check_plot_kind
+from kind_checks import check_plot_kind, options_seen
 
 
 def test_contour(tmp_path):
@@ -13,3 +13,8 @@ def test_contour(tmp_path):
         assert data["best_fit"] == [x[ix], y[iy]]
         assert np.any(z <= data["levels"][0])                     # the first region is on the grid
         assert len(data["levels"]) == len(data["level_names"]) in (2, 3)
+
+
+def test_contour_axes():
+    assert options_seen("contour", lambda s: (s.x.scale, s.y.scale), seeds=range(100)) == {
+        ("linear", "linear"), ("log", "linear"), ("linear", "log"), ("log", "log")}

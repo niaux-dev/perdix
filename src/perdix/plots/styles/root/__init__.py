@@ -102,11 +102,23 @@ def pad_text_size(pad, ctx: dict, scale: float = 1.0) -> float:
     return ctx["font_pt"] * scale * ctx["dpi"] / 72 / side
 
 
+def wide_y_labels(hist, logy: bool) -> bool:
+    """Five-digit y labels (ROOT writes up to five digits before it switches to x 10^n), which
+    reach into a y title at the usual offset."""
+    top = max(abs(hist.GetMinimum()), abs(hist.GetMaximum()))
+    return not logy and 9999.5 <= top < 99999.5
+
+
+WIDE_Y_OFFSET = 1.3   # y title offset factor for five-digit labels
+
+
 def size_axes(hist, size: float, y_offset: float = 1.35) -> None:
     """Label and title sizes (fractions of the pad) of a frame's x and y axes."""
     for ax in (hist.GetXaxis(), hist.GetYaxis()):
         ax.SetTitleSize(size)
         ax.SetLabelSize(0.85 * size)
+    if wide_y_labels(hist, bool(ROOT.gPad and ROOT.gPad.GetLogy())):
+        y_offset *= WIDE_Y_OFFSET
     hist.GetYaxis().SetTitleOffset(y_offset)
 
 
@@ -121,10 +133,17 @@ def frame(pad, x: AxisSpec | None, y: AxisSpec | None, title: str | None = None,
     x0, x1 = x.lim if x is not None else (0.0, 1.0)
     y0, y1 = y.lim if y is not None else (0.0, 1.0)
     h = pad.DrawFrame(x0, y0, x1, y1)
+    # a log axis over less than a decade has one label or none unless ROOT adds the 2..9 x 10^n
+    # (over more, the extra labels crowd into each other)
+    for a, ax in ((x, h.GetXaxis()), (y, h.GetYaxis())):
+        if a is not None and a.scale == "log" and a.lim[1] / a.lim[0] < 10:
+            ax.SetMoreLogLabels()
     if x is not None and x_label:
         h.GetXaxis().SetTitle(tlatex(x.label))
     if y is not None:
         h.GetYaxis().SetTitle(tlatex(y.label))
+        if wide_y_labels(h, y.scale == "log"):
+            h.GetYaxis().SetTitleOffset(h.GetYaxis().GetTitleOffset() * WIDE_Y_OFFSET)
     if title:
         h.SetTitle(tlatex(title))
     return h

@@ -6,6 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
+from perdix.plots.axes import axis_rng, can_log, log_lim
 from perdix.plots.facts import fmt, join_names, unit
 from perdix.plots.kinds.line import LEGEND_LOCS
 from perdix.plots.registry import register_plot
@@ -48,7 +49,7 @@ def band_facts(spec: PlotSpec, data: dict) -> dict:
 @register_plot(
     "band",
     description="1-2 central curves with shaded uncertainty bands (fill_between), optionally with "
-                "data points on top; linear or log x",
+                "data points on top; linear or log x, linear or log y (relative band)",
     data_format="CSV: x, per curve '<name>', '<name>:lo', '<name>:hi'; optional 'points', 'points:err'",
     facts=band_facts,
 )
@@ -56,6 +57,7 @@ def make_band(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]
     qy = Y_QUANTITIES[rng.integers(len(Y_QUANTITIES))]
     xlog = bool(qx.log and qx.lo > 0 and rng.random() < 0.5)
+    ylog = bool(can_log(qy) and axis_rng(rng).random() < 0.3)
     n = int(rng.integers(20, 61))
     x = round_sig(np.geomspace(qx.lo, qx.hi, n) if xlog else np.linspace(qx.lo, qx.hi, n))
     u = (np.log(x / qx.lo) / np.log(qx.hi / qx.lo)) if xlog else (x - qx.lo) / (qx.hi - qx.lo)
@@ -64,32 +66,38 @@ def make_band(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str
     cols: dict[str, np.ndarray] = {"x": x}
     series = []
     for name in names:
-        c, gen = draw_series(rng, x, u, qy.lo, qy.hi, noise=0.0)
+        c, gen = draw_series(rng, x, u, qy.lo, qy.hi, noise=0.0, log=ylog)
         w0, w1 = rng.uniform(0.02, 0.12, 2) * (qy.hi - qy.lo)
         width = w0 + (w1 - w0) * u
         asym = float(rng.uniform(0.7, 1.3))
         cols[name] = c
-        lo = c - width
-        if qy.lo >= 0:  # physical quantities (resolutions, efficiencies, ...) stay non-negative
-            lo = np.maximum(lo, 0.0)
+        if ylog:  # relative band: a factor down and up, as wide on the page everywhere
+            f = 1.0 + 3.0 * (w0 + (w1 - w0) * u) / (qy.hi - qy.lo)
+            lo, hi = c / f, c * f ** asym
+        else:
+            lo, hi = c - width, c + width * asym
+            if qy.lo >= 0:  # physical quantities (resolutions, efficiencies, ...) stay non-negative
+                lo = np.maximum(lo, 0.0)
         cols[f"{name}:lo"] = round_sig(lo)
-        cols[f"{name}:hi"] = round_sig(c + width * asym)
+        cols[f"{name}:hi"] = round_sig(hi)
         series.append(SeriesSpec(name=name, generator=dict(gen, width=[float(w0), float(w1)], asym=asym)))
     points_name = None
     if rng.random() < 0.5:
         points_name = str(rng.choice(["data", "test-beam data", "measurement"]))
         ref = cols[names[0]]
-        err = np.abs(ref) * 0.04 + 0.01 * (qy.hi - qy.lo)
+        err = np.abs(ref) * (0.1 if ylog else 0.04) + (0.0 if ylog else 0.01 * (qy.hi - qy.lo))
         cols["points"] = round_sig(ref + rng.normal(0, 1, n) * err)
         cols["points:err"] = round_sig(err)
     allv = np.concatenate([v for k, v in cols.items() if k != "x" and k != "points:err"])
     if "points" in cols:
         allv = np.concatenate([allv, cols["points"] + cols["points:err"], cols["points"] - cols["points:err"]])
     pad = 0.08 * (allv.max() - allv.min() or 1)
+    ylim = log_lim(allv.min() / 1.3, allv.max() * 1.3) if ylog else \
+        [float(allv.min() - pad), float(allv.max() + pad)]
     spec = PlotSpec(
         id=fig_id, kind="band",
         x=AxisSpec(qx.to_dict(), qx.label(), "log" if xlog else "linear", [float(x.min()), float(x.max())]),
-        y=AxisSpec(qy.to_dict(), qy.label(), "linear", [float(allv.min() - pad), float(allv.max() + pad)]),
+        y=AxisSpec(qy.to_dict(), qy.label(), "log" if ylog else "linear", ylim),
         series=series,
         legend_loc=str(rng.choice(LEGEND_LOCS)),
         figsize=[float(rng.choice([4.0, 4.5, 5.0, 6.0])), float(rng.choice([3.0, 3.5, 4.0]))],

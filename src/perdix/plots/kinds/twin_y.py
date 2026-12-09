@@ -6,6 +6,7 @@ import numpy as np
 
 from perdix.data.quantities import X_QUANTITIES, Y_QUANTITIES
 from perdix.data.series import draw_series, round_sig
+from perdix.plots.axes import axis_rng, can_log
 from perdix.plots.facts import fmt, unit
 from perdix.plots.registry import register_plot
 from perdix.plots.spec import AxisSpec, PlotSpec, SeriesSpec
@@ -37,7 +38,8 @@ def twin_y_facts(spec: PlotSpec, data: dict) -> dict:
 @register_plot(
     "twin_y",
     description="two different quantities against one x axis, one on the left and one on the right y axis "
-                "(twinx), each axis coloured like its curve; 8-40 points",
+                "(twinx), each axis coloured like its curve; 8-40 points; linear or log x, each y axis "
+                "linear or log",
     data_format="CSV: x, left, right; the right axis is described in the spec's extra.y2",
     facts=twin_y_facts,
 )
@@ -49,20 +51,26 @@ def make_twin_y(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[s
     xlog = bool(qx.log and rng.random() < 0.4)
     x = round_sig(np.geomspace(qx.lo, qx.hi, n) if xlog else np.linspace(qx.lo, qx.hi, n))
     u = (np.log(x / qx.lo) / np.log(qx.hi / qx.lo)) if xlog else (x - qx.lo) / (qx.hi - qx.lo)
-    left, gl = draw_series(rng, x, u, ql.lo, ql.hi, noise=float(rng.choice([0.0, 0.01])))
-    right, gr = draw_series(rng, x, u, qr.lo, qr.hi, noise=float(rng.choice([0.0, 0.01])))
+    arng = axis_rng(rng)
+    llog = bool(can_log(ql) and arng.random() < 0.25)
+    rlog = bool(can_log(qr) and arng.random() < 0.25)
+    left, gl = draw_series(rng, x, u, ql.lo, ql.hi, noise=float(rng.choice([0.0, 0.01])), log=llog)
+    right, gr = draw_series(rng, x, u, qr.lo, qr.hi, noise=float(rng.choice([0.0, 0.01])), log=rlog)
 
-    def lim(v):
+    def lim(v, log=False):
+        if log:
+            return [float(v.min() / 1.3), float(v.max() * 1.3)]
         pad = 0.08 * (v.max() - v.min() or 1)
         return [float(v.min() - pad), float(v.max() + pad)]
 
     spec = PlotSpec(
         id=fig_id, kind="twin_y",
         x=AxisSpec(qx.to_dict(), qx.label(), "log" if xlog else "linear", [float(x.min()), float(x.max())]),
-        y=AxisSpec(ql.to_dict(), ql.label(), "linear", lim(left)),
+        y=AxisSpec(ql.to_dict(), ql.label(), "log" if llog else "linear", lim(left, llog)),
         series=[SeriesSpec(name="left", generator=gl), SeriesSpec(name="right", generator=gr)],
         legend_loc=str(rng.choice(["best", "upper center", "lower center"])),
         figsize=[float(rng.choice([4.5, 5.0, 6.0])), float(rng.choice([3.0, 3.5, 4.0]))],
-        extra={"y2": {"quantity": qr.to_dict(), "label": qr.label(), "scale": "linear", "lim": lim(right)}},
+        extra={"y2": {"quantity": qr.to_dict(), "label": qr.label(), "scale": "log" if rlog else "linear",
+                      "lim": lim(right, rlog)}},
     )
     return spec, {"x": x, "left": left, "right": right}
