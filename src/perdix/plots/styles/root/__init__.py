@@ -132,6 +132,13 @@ def frame(pad, x: AxisSpec | None, y: AxisSpec | None, title: str | None = None,
         pad.SetLogy()
     x0, x1 = x.lim if x is not None else (0.0, 1.0)
     y0, y1 = y.lim if y is not None else (0.0, 1.0)
+    # ROOT compares a point with a log frame's edges after log10 and back, so a point exactly
+    # on the upper edge can land a rounding error outside and is not drawn; a frame wider by
+    # 1e-9 (far below anything read off the page) keeps it
+    if x is not None and x.scale == "log":
+        x1 *= 1 + 1e-9
+    if y is not None and y.scale == "log":
+        y1 *= 1 + 1e-9
     h = pad.DrawFrame(x0, y0, x1, y1)
     # a log axis over less than a decade has one label or none unless ROOT adds the 2..9 x 10^n
     # (over more, the extra labels crowd into each other)
