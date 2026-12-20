@@ -172,7 +172,16 @@ def axis_titles(m: Macro, ctx: dict, x: str | None, y: str | None) -> None:
     xt = paw_text(x, sw) if x else " "
     yt = paw_text(y, sw) if y else " "
     ctx["choices"]["labels_drawn"] = {"x": xt.replace("''", "'"), "y": yt.replace("''", "'")}
+    # PAW ends the y title at the top of the frame: a title longer than the frame would run
+    # off the page at the bottom, so it gets a smaller size
+    x0, y0, x1, y1 = ctx["frame"]
+    longest = max(len(re.sub(r"[\[?^!]", "", t)) * ctx["char_w"] for t in (xt, yt))
+    room = min(x1 - x0, y1 - y0) - 0.3
+    if longest > room:
+        m(f"set asiz {fmt(ctx['asiz'] * room / longest)}")
     m(f"atitle '{xt}' '{yt}'")
+    if longest > room:
+        m(f"set asiz {fmt(ctx['asiz'])}")
 
 
 def colour_or_black(ctx: dict, i: int) -> int:

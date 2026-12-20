@@ -58,6 +58,8 @@ def draw_hist1d(m, spec, data, rng, ctx):
         m("histogram/plot 10")
     m("set htyp 0", "set hcol 1", "set hwid 1", "opt nsta", "opt utit")
     axis_titles(m, ctx, None if x_as_htitle else spec.x.label, spec.y.label)
+    if x_as_htitle:                 # the x title is there, drawn as the histogram title
+        ch["labels_drawn"]["x"] = title.replace("''", "'")
     if not show_legend:
         return None
     if mode == "points":
