@@ -93,7 +93,7 @@ are fixed and the `.root` file is written with ROOT's `reproducible` option. The
 gives the same bytes.
 
 `paw` draws with real PAW, CERNLIB's Physics Analysis Workstation (kinds `hist1d`, `line`,
-`markers` so far). Perdix writes a KUMAC macro the way a PAW user would type it (data inline,
+`markers`, `scatter`, `hist_stacked`, `bar`, `band`, `profile` and `ratio` so far). Perdix writes a KUMAC macro the way a PAW user would type it (data inline,
 HISTOGRAM/PLOT, NULL + GRAPH, HPLOT/ERRORS, ATITLE, a hand-drawn key), runs
 `pawX11 -w 1 -b` on it, and keeps what PAW (HIGZ) writes: Encapsulated PostScript, turned into
 PDF and PNG by Ghostscript, plus the macro. The style varies what PAW figures look like: HIGZ

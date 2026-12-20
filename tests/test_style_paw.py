@@ -45,7 +45,8 @@ def test_paw_is_available_where_required():
 
 
 def test_paw_kinds():
-    assert {"hist1d", "line", "markers"} <= set(KINDS)
+    assert {"hist1d", "line", "markers", "scatter", "hist_stacked", "bar", "band", "profile",
+            "ratio"} <= set(KINDS)
 
 
 @needs_paw
@@ -103,6 +104,34 @@ def test_macro_holds_the_drawn_numbers(tmp_path):
     ys = [v for k, v in vecs.items() if re.fullmatch(r"y\d+", k)]
     for s, y in zip(spec.series, ys):
         assert np.array_equal(np.float32(y), np.float32(data[s.name]))
+
+
+@needs_paw
+@pytest.mark.parametrize("kind", ["hist_stacked", "profile", "ratio", "bar"])
+def test_superimposed_histograms_share_the_scale(kind, tmp_path):
+    """A histogram drawn with option 'S' gets its own scale in PAW unless its minimum and
+    maximum are set: every plotted histogram has both, with the same values."""
+    for seed in range(4):
+        b = generate_plot(seed, kind, tmp_path / f"s{seed}", style="paw")
+        kumac = (b / _figure(b)["files"]["kumac"]).read_text()
+        plotted = set(re.findall(r"histogram/plot (\d+)", kumac))
+        mins = dict(re.findall(r"histogram/set/minimum (\d+) (\S+)", kumac))
+        maxs = dict(re.findall(r"histogram/set/maximum (\d+) (\S+)", kumac))
+        assert plotted <= set(mins) and plotted <= set(maxs), (seed, plotted, mins)
+        if kind != "ratio" and plotted:    # (horizontal bars are fill areas, no histograms)
+            assert len({mins[h] for h in plotted}) == 1 and len({maxs[h] for h in plotted}) == 1
+
+
+@needs_paw
+def test_stacked_macro_adds_the_components(tmp_path):
+    """hist_stacked: components booked as they are and summed by PAW (HISTOGRAM/OPERATIONS/ADD)."""
+    b = generate_plot(2, "hist_stacked", tmp_path, style="paw")
+    _, data = get_plot_generator("hist_stacked").make("fig01", Streams(2).get("fig01/data"))
+    kumac = (b / _figure(b)["files"]["kumac"]).read_text()
+    vecs = _vectors(kumac)
+    counts = [v for k, v in vecs.items() if k.startswith("c")]
+    assert counts == [list(map(float, c)) for c in data["components"].values()]
+    assert kumac.count("histogram/operations/add") == len(data["components"]) - 1
 
 
 @needs_paw
