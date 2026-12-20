@@ -49,6 +49,7 @@ def scatter_facts(spec: PlotSpec, data: dict) -> dict:
     data_format="JSON, per group arrays '<group>:x' and '<group>:y' (groups differ in size)",
     facts=scatter_facts,
     file_format="json",
+    styles=("matplotlib", "root", "paw"),
 )
 def make_scatter_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str, np.ndarray]]:
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]

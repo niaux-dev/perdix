@@ -39,6 +39,7 @@ CM_PER_INCH = 2.54
 # HIGZ colour indices: 1 black, 2 red, 3 green, 4 blue, 5 yellow, 6 magenta, 7 cyan
 COLOURS = [2, 4, 3, 6, 7]
 COLOUR_HEX = {1: "#000000", 2: "#ff0000", 3: "#00ff00", 4: "#0000ff", 6: "#ff00ff", 7: "#00ffff"}
+EXTRA_COLOURS = [(1.0, 0.5, 0.0), (0.5, 0.25, 0.0), (0.5, 0.5, 0.5), (0.0, 0.5, 0.0)]
 LINE_TYPES = [1, 2, 3, 4]               # solid, dashed, dotted, dash-dotted
 MARKERS = [20, 21, 22, 23, 29]          # filled circle, square, triangle up, down, star
 OPEN_MARKERS = [24, 25, 26, 27, 30]
@@ -172,6 +173,93 @@ def colour_or_black(ctx: dict, i: int) -> int:
     return COLOURS[i % len(COLOURS)] if ctx["colour"] else 1
 
 
+def world(values, axis: AxisSpec | None) -> np.ndarray:
+    """User values -> HIGZ world coordinates for primitives (FA, PL, ITX), which do not apply
+    a log scale themselves (GRAPH and HPLOT/ERRORS do): log10 on a log axis."""
+    v = np.asarray(values, dtype=float)
+    return np.log10(v) if axis is not None and axis.scale == "log" else v
+
+
+def book(m: Macro, hid: int, edges, contents, title: str, errors=None) -> None:
+    """Book histogram `hid` (/1DHISTO for equal bins, /BINS for variable) and fill it from vectors."""
+    edges = np.asarray(edges, dtype=float)
+    widths = np.diff(edges)
+    n = len(widths)
+    if np.allclose(widths, widths[0], rtol=1e-6, atol=0):
+        m(f"histogram/create/1dhisto {hid} '{title}' {n} {fmt(edges[0])} {fmt(edges[-1])}")
+    else:
+        e = m.vector(edges, "e")
+        m(f"histogram/create/bins {hid} '{title}' {n} {e}")
+    c = m.vector(contents, "c")
+    m(f"histogram/put_vect/contents {hid} {c}")
+    if errors is not None:
+        er = m.vector(errors, "s")
+        m(f"histogram/put_vect/errors {hid} {er}")
+
+
+# --- fills -------------------------------------------------------------------------------
+
+GREYS = [0.85, 0.6, 0.75, 0.45, 0.95, 0.3]
+
+
+def fill_styles(m: Macro, ctx: dict, rng: np.random.Generator, n: int) -> list[dict]:
+    """Fill styles for n areas: colours in colour figures; in black and white either hatching
+    (each area its own HTYP) or greys (defined with COLOR_TABLE). Recorded in the choices."""
+    if ctx["colour"]:
+        kind = "colour"
+    else:
+        kind = "hatch" if rng.random() < 0.6 else "grey"
+    styles = []
+    hatches = list(HATCHES) + [254, 145, 336, 163]
+    for i in range(n):
+        if kind == "colour":
+            if i < len(COLOURS):
+                ci = COLOURS[i]
+            else:                   # beyond HIGZ's basic colours: define more
+                ci = 30 + i
+                r, g, b = EXTRA_COLOURS[(i - len(COLOURS)) % len(EXTRA_COLOURS)]
+                m(f"color_table {ci} {r} {g} {b}")
+                COLOUR_HEX.setdefault(ci, "#%02x%02x%02x" % (int(r * 255), int(g * 255), int(b * 255)))
+            styles.append({"kind": "solid", "ci": ci})
+        elif kind == "grey":
+            ci = 20 + i
+            g = GREYS[i % len(GREYS)]
+            m(f"color_table {ci} {g} {g} {g}")
+            styles.append({"kind": "solid", "ci": ci, "grey": g})
+        else:
+            styles.append({"kind": "hatch", "ci": 1, "htyp": hatches[i % len(hatches)]})
+    ctx["choices"]["fills"] = kind
+    return styles
+
+
+def hist_fill(m: Macro, style: dict) -> None:
+    """SET HTYP / HCOL for the next HISTOGRAM/PLOT."""
+    if style["kind"] == "hatch":
+        m(f"set hcol {style['ci']}", f"set htyp {style['htyp']}")     # HCOL after HTYP resets it
+    else:
+        m("set htyp 0", f"set hcol {1000 + style['ci']}")
+
+
+def area_fill(m: Macro, style: dict) -> None:
+    """IGSET FAIS / FASI / FACI for the next FA (fill area) primitive."""
+    if style["kind"] == "hatch":
+        m("igset fais 3", f"igset fasi {style['htyp']}", f"igset faci {style['ci']}")
+    else:
+        m("igset fais 1", f"igset faci {style['ci']}")
+
+
+def fill_sample(style: dict) -> dict:
+    if style["kind"] == "hatch":
+        return {"fill": {"ci": style["ci"], "fais": 3, "fasi": style["htyp"]}}
+    return {"fill": {"ci": style["ci"], "fais": 1}}
+
+
+def fill_record(style: dict) -> dict:
+    if style["kind"] == "hatch":
+        return {"hatch": style["htyp"]}
+    return {"grey": style["grey"]} if "grey" in style else {"color": COLOUR_HEX[style["ci"]]}
+
+
 # --- legend ------------------------------------------------------------------------------
 
 def legend(m: Macro, entries: list, loc: str | None, ctx: dict, framed: bool) -> None:
@@ -248,14 +336,17 @@ class PawStyle(FigureStyle):
         # distances in PAW's terms: XVAL / XLAB = y axis to its values / its title,
         # YVAL / YLAB = x axis to its values / its title
         xval, yval = 0.25 + 0.3 * vsiz, 0.25 + 0.3 * vsiz
-        xlab = xval + label_chars(spec.y) * 0.85 * char_w + 0.25 + 0.6 * asiz
+        y_chars = label_chars(spec.y)
+        if spec.kind == "bar" and spec.extra.get("orientation") == "horizontal":
+            y_chars = max(len(paw_text(str(c), software)) for c in data["categories"])   # names on the y axis
+        xlab = xval + y_chars * 0.85 * char_w + 0.25 + 0.6 * asiz
         ylab = yval + vsiz + 0.3 + 0.8 * asiz
         left = xlab + 0.6 * asiz + 0.3
         bottom = ylab + 0.6 * asiz + 0.35
         right, top = 0.5, (1.6 if spec.title else 0.55) * font_cm / 0.32
         ctx = {"choices": choices, "colour": colour, "software": software, "char_w": char_w,
                "font_cm": font_cm, "frame": (left, bottom, w_cm - right, h_cm - top),
-               "ylab": ylab, "asiz": asiz}
+               "ylab": ylab, "asiz": asiz, "page": (w_cm, h_cm)}
 
         m = Macro()
         m("fortran/file 66 figure.eps", "graphics/metafile 66 -113",

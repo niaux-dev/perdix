@@ -148,7 +148,7 @@ title under the x axis and `ZONE` panels are typical.
 - Truth is unchanged (style-independent); PAW draws in float32. The macro is kept as
   `figNN.kumac` with the data inline, the EPS as `figNN.eps`.
 - PRs: **P1** runner, macro writer, hist1d / line / markers, CI job `paw` (done in the first
-  PR). **P2** scatter, hist_stacked (hatched and filled), bar, band, profile, ratio. **P3**
+  PR). **P2** scatter, hist_stacked (hatched and filled), bar, band, profile, ratio (done in the second PR: stacked = HISTOGRAM/OPERATIONS/ADD, hatching on a white underlay; horizontal bars as FA boxes since HPLOT has no HBAR; ratio = two frames via ZONE 1 1 1 S). **P3**
   hist2d (box/col/cont), contour, matrix, multipanel (`ZONE`), twin_y, pie. **P4** more PAW
   variants and LEGO/SURF views (truth only; no extractor yet).
 

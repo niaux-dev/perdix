@@ -48,6 +48,7 @@ def ratio_facts(spec: PlotSpec, data: dict) -> dict:
                 "undefined), ratio_err (n, sqrt(data)/prediction)",
     facts=ratio_facts,
     file_format="json",
+    styles=("matplotlib", "root", "paw"),
 )
 def make_ratio(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     q = HIST_QUANTITIES[rng.integers(len(HIST_QUANTITIES))]

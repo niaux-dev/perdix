@@ -5,27 +5,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from perdix.plots.styles.paw import (COLOUR_HEX, HATCHES, MARKERS, axis_titles, colour_or_black,
+from perdix.plots.styles.paw import (COLOUR_HEX, HATCHES, MARKERS, axis_titles, book, colour_or_black,
                                      drawer, fmt, paw_text, set_scales)
 
 MODES = ["step", "hatched", "filled", "points"]
-
-
-def book(m, hid: int, edges, counts, title: str, errors=None) -> None:
-    """Book histogram `hid` with these bins and fill it from vectors."""
-    edges = np.asarray(edges, dtype=float)
-    widths = np.diff(edges)
-    n = len(widths)
-    if np.allclose(widths, widths[0], rtol=1e-6, atol=0):
-        m(f"histogram/create/1dhisto {hid} '{title}' {n} {fmt(edges[0])} {fmt(edges[-1])}")
-    else:
-        e = m.vector(edges, "e")
-        m(f"histogram/create/bins {hid} '{title}' {n} {e}")
-    c = m.vector(counts, "c")
-    m(f"histogram/put_vect/contents {hid} {c}")
-    if errors is not None:
-        er = m.vector(errors, "s")
-        m(f"histogram/put_vect/errors {hid} {er}")
 
 
 @drawer("hist1d")
