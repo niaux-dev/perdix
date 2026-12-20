@@ -47,7 +47,6 @@ def hist1d_facts(spec: PlotSpec, data: dict) -> dict:
     data_format="JSON: edges (n+1), counts (n, integers)",
     facts=hist1d_facts,
     file_format="json",
-    styles=("matplotlib", "root", "paw"),
 )
 def make_hist1d(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     q = HIST_QUANTITIES[rng.integers(len(HIST_QUANTITIES))]

@@ -53,11 +53,17 @@ FONTS = {"software": 0, "helvetica": -40, "times": -130, "helvetica-bold": -60}
 # combined as needed. ctx: "choices", "colour" (bool), "frame" (cm box), "font_cm".
 Drawer = Callable[..., "list | None"]
 DRAWERS: dict[str, Drawer] = {}
+# margins(spec, data, software, rng) -> {"y_chars": longest y tick label, "right_chars": labels of
+# a right-hand axis (or colour scale)}, for kinds whose labels are not on spec.y (bar names,
+# panels, second axis); may hold choices the drawer reads back from ctx["hook"]
+MARGINS: dict[str, Callable[..., dict]] = {}
 
 
-def drawer(kind: str):
+def drawer(kind: str, margins: Callable[..., dict] | None = None):
     def deco(fn: Drawer) -> Drawer:
         DRAWERS[kind] = fn
+        if margins is not None:
+            MARGINS[kind] = margins
         return fn
     return deco
 
@@ -91,7 +97,7 @@ def paw_text(text: str, software: bool) -> str:
     t = t.replace("±", "+-")
     t = re.sub(r"_(\w+)", r"?\1!", t)
     if software:
-        t = t.replace("%", "percent")
+        t = re.sub(r"(\d)\s*%", r"\1 percent", t).replace("%", "percent")
     for g, latin in _GREEK.items():
         t = t.replace(g, f"[{latin}!")
     t = "".join(c for c in unicodedata.normalize("NFKD", t) if c.isascii())
@@ -266,16 +272,18 @@ def legend(m: Macro, entries: list, loc: str | None, ctx: dict, framed: bool) ->
     """Hand-drawn key in picture coordinates (SELNT 1, cm), as PAW users made them:
     a sample (line, marker or filled box) and ITX text per entry."""
     x0, y0, x1, y1 = ctx["frame"]
-    h = ctx["font_cm"]
+    longest = max(len(paw_text(lbl, ctx["software"])) for _, lbl in entries)
+    per_h = 2.2 + 0.6 + ctx["char_w"] / ctx["font_cm"] * longest + 0.5     # key width / text height
+    pad = 0.4
+    # long names: smaller text, so the key stays inside the frame
+    h = min(ctx["font_cm"], (x1 - x0 - 2 * pad) / per_h)
     row = 1.6 * h
     sample_w = 2.2 * h
-    longest = max(len(paw_text(lbl, ctx["software"])) for _, lbl in entries)
-    width = sample_w + 0.6 * h + ctx["char_w"] / ctx["font_cm"] * h * longest + 0.5 * h
+    width = per_h * h
     height = row * len(entries) + 0.4 * h
     loc = loc or "upper right"
     if loc == "best":
         loc = "upper right"
-    pad = 0.4
     left = x0 + pad if "left" in loc else (x1 - pad - width if "right" in loc else (x0 + x1 - width) / 2)
     top = y1 - pad if "upper" in loc else (y0 + pad + height if "lower" in loc else (y0 + y1 + height) / 2)
     m("selnt 1", f"igset chhe {fmt(h)}", "igset txal 13", "igset txci 1")
@@ -290,7 +298,7 @@ def legend(m: Macro, entries: list, loc: str | None, ctx: dict, framed: bool) ->
             bx = m.vector([xs0, xs1, xs1, xs0, xs0], "k")
             by = m.vector([yc - 0.35 * h, yc - 0.35 * h, yc + 0.35 * h, yc + 0.35 * h, yc - 0.35 * h], "k")
             m(f"igset faci {f.get('ci', 1)}", f"igset fais {f['fais']}", f"igset fasi {f.get('fasi', 0)}",
-              f"fa 5 {bx} {by}", "igset fais 0", "igset plci 1", f"pl 5 {bx} {by}")
+              f"fa 5 {bx} {by}", "igset fais 0", "igset plci 1", f"pline 5 {bx} {by}")
         if "line" in sample:
             ln = sample["line"]
             m(f"igset plci {ln.get('ci', 1)}", f"igset ltyp {ln.get('lt', 1)}",
@@ -336,17 +344,22 @@ class PawStyle(FigureStyle):
         # distances in PAW's terms: XVAL / XLAB = y axis to its values / its title,
         # YVAL / YLAB = x axis to its values / its title
         xval, yval = 0.25 + 0.3 * vsiz, 0.25 + 0.3 * vsiz
-        y_chars = label_chars(spec.y)
-        if spec.kind == "bar" and spec.extra.get("orientation") == "horizontal":
-            y_chars = max(len(paw_text(str(c), software)) for c in data["categories"])   # names on the y axis
+        hook = MARGINS.get(spec.kind, lambda *a: {})(spec, data, software, rng)
+        y_chars = hook.get("y_chars", label_chars(spec.y))
         xlab = xval + y_chars * 0.85 * char_w + 0.25 + 0.6 * asiz
         ylab = yval + vsiz + 0.3 + 0.8 * asiz
         left = xlab + 0.6 * asiz + 0.3
         bottom = ylab + 0.6 * asiz + 0.35
-        right, top = 0.5, (1.6 if spec.title else 0.55) * font_cm / 0.32
+        right = 0.5
+        if "right_chars" in hook:       # a second y axis (or a colour scale) on the right
+            right = xval + hook["right_chars"] * 0.85 * char_w + 0.25 + hook.get("right_extra", 1.6 * asiz)
+        top = (1.6 if spec.title else 0.55) * font_cm / 0.32
+        if date_stamp:                  # room for the stamp above the frame
+            top = max(top, 0.45 + 1.6 * font_cm)
         ctx = {"choices": choices, "colour": colour, "software": software, "char_w": char_w,
                "font_cm": font_cm, "frame": (left, bottom, w_cm - right, h_cm - top),
-               "ylab": ylab, "asiz": asiz, "page": (w_cm, h_cm)}
+               "ylab": ylab, "asiz": asiz, "vsiz": vsiz, "xval": xval, "page": (w_cm, h_cm),
+               "margins": (left, right, bottom, top), "hook": hook}
 
         m = Macro()
         m("fortran/file 66 figure.eps", "graphics/metafile 66 -113",
@@ -386,7 +399,11 @@ class PawStyle(FigureStyle):
             tmp = Path(tmp)
             macro = m.text(f"perdix_{kind}")
             (tmp / "figure.kumac").write_text(macro)
-            run.run_macro(tmp / "figure.kumac")
+            out = run.run_macro(tmp / "figure.kumac")
+            # PAW goes on after a bad command; a figure with a skipped command is a wrong figure
+            bad = [ln.strip() for ln in out.splitlines() if _PAW_ERROR.search(ln)]
+            if bad:
+                raise RuntimeError(f"PAW reported errors in the {kind} macro: " + "; ".join(bad[:5]))
             eps = tmp / "figure.eps"
             if not eps.exists() or eps.stat().st_size == 0:
                 raise RuntimeError("PAW wrote no PostScript")
@@ -399,6 +416,9 @@ class PawStyle(FigureStyle):
                 shutil.copyfile(tmp / f"figure.{ext}", out_stem.with_suffix(f".{ext}"))
             out_stem.with_suffix(".kumac").write_text(
                 macro.replace("figure.eps", f"{out_stem.name}.eps"))
+
+
+_PAW_ERROR = re.compile(r"Ambiguous command|Unknown command|ERROR in|Error in|not found|\*\*\* Illegal")
 
 
 def fix_eps(path: Path, name: str) -> None:

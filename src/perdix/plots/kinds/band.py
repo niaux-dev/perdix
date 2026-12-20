@@ -52,7 +52,6 @@ def band_facts(spec: PlotSpec, data: dict) -> dict:
                 "data points on top; linear or log x, linear or log y (relative band)",
     data_format="CSV: x, per curve '<name>', '<name>:lo', '<name>:hi'; optional 'points', 'points:err'",
     facts=band_facts,
-    styles=("matplotlib", "root", "paw"),
 )
 def make_band(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str, np.ndarray]]:
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]

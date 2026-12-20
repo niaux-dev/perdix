@@ -42,7 +42,7 @@ PLOT_GENERATORS: dict[str, PlotGenerator] = {}
 
 
 def register_plot(kind: str, description: str, data_format: str, facts: FactsFn,
-                  file_format: str = "csv", styles: tuple[str, ...] = ("matplotlib", "root")):
+                  file_format: str = "csv", styles: tuple[str, ...] = ("matplotlib", "root", "paw")):
     if file_format not in ("csv", "json"):
         raise ValueError(f"file_format must be csv or json, not {file_format!r}")
 

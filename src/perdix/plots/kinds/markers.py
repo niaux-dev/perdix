@@ -48,7 +48,6 @@ def markers_facts(spec: PlotSpec, data: dict) -> dict:
                 "6-25 points; linear or log x, linear or log y (relative errors)",
     data_format="CSV, column x (and xerr if present), per series a value column and a '<series>:yerr' column",
     facts=markers_facts,
-    styles=("matplotlib", "root", "paw"),
 )
 def make_markers_plot(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str, np.ndarray]]:
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]

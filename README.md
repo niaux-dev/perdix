@@ -92,8 +92,7 @@ canvas (ROOT prints on an A4 sheet, the canvas in ROOT's CropBox), the PDF/SVG c
 are fixed and the `.root` file is written with ROOT's `reproducible` option. The same seed
 gives the same bytes.
 
-`paw` draws with real PAW, CERNLIB's Physics Analysis Workstation (kinds `hist1d`, `line`,
-`markers`, `scatter`, `hist_stacked`, `bar`, `band`, `profile` and `ratio` so far). Perdix writes a KUMAC macro the way a PAW user would type it (data inline,
+`paw` draws with real PAW, CERNLIB's Physics Analysis Workstation (all 15 kinds). Perdix writes a KUMAC macro the way a PAW user would type it (data inline,
 HISTOGRAM/PLOT, NULL + GRAPH, HPLOT/ERRORS, ATITLE, a hand-drawn key), runs
 `pawX11 -w 1 -b` on it, and keeps what PAW (HIGZ) writes: Encapsulated PostScript, turned into
 PDF and PNG by Ghostscript, plus the macro. The style varies what PAW figures look like: HIGZ
@@ -146,8 +145,8 @@ Tables are not Mneme items yet (Mneme v1 has plots only).
    with `@register_plot(...)`. Modules in that folder are loaded automatically.
 2. `src/perdix/plots/styles/matplotlib/kinds/<kind>.py` and `src/perdix/plots/styles/root/kinds/<kind>.py`:
    the drawers, registered with `@drawer("<kind>")` (`tests/test_style_root.py` checks every
-   kind with ROOT). Where PAW has a way to draw the kind, also
-   `src/perdix/plots/styles/paw/kinds/<kind>.py` and `"paw"` in the kind's `styles`.
+   kind with ROOT) and `src/perdix/plots/styles/paw/kinds/<kind>.py` (with PAW); a kind
+   that one of them cannot draw lists its styles in `register_plot(..., styles=...)`.
 3. A converter to Mneme (description + long table) in `CONVERTERS` in `src/perdix/truth/to_mneme.py`.
 4. `tests/test_plot_<kind>.py`: call `check_plot_kind("<kind>", tmp_path)` (saved data is exact,
    files are valid, same seed gives the same bytes, works inside a paper) plus checks for the kind.

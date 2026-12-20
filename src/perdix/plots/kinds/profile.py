@@ -47,7 +47,6 @@ def profile_facts(spec: PlotSpec, data: dict) -> dict:
                 "width as x error; 1-3 samples; bins may be unequal; linear or log x",
     data_format="CSV: x_lo, x_hi, per sample '<name>:mean', '<name>:err', '<name>:entries'",
     facts=profile_facts,
-    styles=("matplotlib", "root", "paw"),
 )
 def make_profile(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict[str, np.ndarray]]:
     qx = X_QUANTITIES[rng.integers(len(X_QUANTITIES))]
