@@ -106,7 +106,8 @@ with Jefferson Lab's unmodified CERNLIB image, pinned by digest: `jeffersonlab/c
 on arm64 (Apple Silicon, native) and `:2023` on amd64. Each figure is a `docker exec` into a
 running container (well under a second). PAW needs an X display even in batch mode (hatched
 fills and PostScript fonts crash without one): on a Linux host with `Xvfb` Perdix starts it
-there, mounts its socket and runs one container per process; otherwise (macOS) it installs
+there (with X bitmap fonts installed, e.g. Debian's `xfonts-75dpi`: PAW asks the X server for
+fonts and reports an error without them), mounts its socket and runs one container per process; otherwise (macOS) it installs
 Xvfb, X bitmap fonts and Ghostscript in the container with dnf (about a minute) and keeps
 that container (`perdix-paw-<hash>`) running for later calls; `docker rm -f` it when done. Ghostscript
 on the host is used when `gs` is on PATH. Macros run in `~/.cache/perdix/paw`
