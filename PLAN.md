@@ -46,6 +46,7 @@ perdix/
         base.py             # FigureStyle interface: render(spec, data) -> PDF + PNG
         matplotlib/         # first style; one module per plot type
         root/               # real ROOT via PyROOT (optional extra perdix[root])
+        paw/                # real PAW (CERNLIB) via KUMAC macros; runner.py runs PAW
         office/             # later: Excel/PowerPoint-like charts
     tables/
       render_latex.py       # table spec + data -> booktabs LaTeX
@@ -125,10 +126,31 @@ Plot types (first iteration):
   2. `root` — figures drawn by real ROOT through PyROOT (TGraph, TH1D, THStack, TH2D, TPie,
      ...), saved by ROOT as PDF, SVG, PNG and a .root file (decision 2026-12-08, replaces the
      mplhep look of 2026-12-04: real ROOT output makes the extraction tests realistic).
-  3. `office` — Excel/PowerPoint-like charts. Start by imitating the look in matplotlib; later
+  3. `paw` — figures drawn by real PAW (CERNLIB) from a KUMAC macro, as old (1990s-2000s) HEP
+     papers have them (decision 2026-12-20, Andi). See section 3.2b.
+  4. `office` — Excel/PowerPoint-like charts. Start by imitating the look in matplotlib; later
      possibly real charts via openpyxl/python-pptx rendered with LibreOffice headless.
   A paper can mix styles, which is what real papers with copied-in figures look like.
 - Data stored as the exact values that were drawn (no re-binning after the fact).
+
+### 3.2b The `paw` style (added 2026-12-20)
+
+PAW figures are what many older HEP papers contain, and they are hard for extractors: the
+default HIGZ software font draws text as stroked lines (no glyphs), hatched fills are hundreds
+of loose line segments, units are in round brackets, and the statistics box, the histogram
+title under the x axis and `ZONE` panels are typical.
+
+- How it runs: a KUMAC macro per figure, `pawX11 -w 1 -b`, HIGZ EPS (metafile -113) ->
+  Ghostscript PDF and PNG. PAW from `pawX11` on PATH or the unmodified jeffersonlab/cernlib
+  image (2026 tag arm64, 2023 tag amd64, pinned by digest), one container per process.
+  PAW needs an X server even in batch mode (`-w 0` segfaults on hatching): host Xvfb on
+  Linux, Xvfb installed in the container elsewhere.
+- Truth is unchanged (style-independent); PAW draws in float32. The macro is kept as
+  `figNN.kumac` with the data inline, the EPS as `figNN.eps`.
+- PRs: **P1** runner, macro writer, hist1d / line / markers, CI job `paw` (done in the first
+  PR). **P2** scatter, hist_stacked (hatched and filled), bar, band, profile, ratio. **P3**
+  hist2d (box/col/cont), contour, matrix, multipanel (`ZONE`), twin_y, pie. **P4** more PAW
+  variants and LEGO/SURF views (truth only; no extractor yet).
 
 ### 3.3 Data → tables
 - Random numeric tables: 2–8 columns, 3–20 rows, header with quantities and units,
@@ -236,7 +258,7 @@ The main score is the data: how closely the extracted numbers reproduce the save
 4. `perdix mcp` server (generate, truth, score); MCP sampling as an optional text provider.
 5. Layout variation, corpus mode (`--n 500`).
 6. Scoring module and report, with a trivial "oracle" extractor (reads truth) and a "null" extractor to validate the scorer.
-7. More figure styles: `root` (real ROOT via PyROOT, done), then `office`.
+7. More figure styles: `root` (real ROOT via PyROOT, done), `paw` (real PAW, P1-P4 in 3.2b), then `office`.
 8. Fully scanned PDF variant with scan effects.
 9. Hook into Lynceus CI: a fixed benchmark corpus + score regression tracking.
 
@@ -245,6 +267,8 @@ The main score is the data: how closely the extracted numbers reproduce the save
 Decided (2026-12-04):
 - Figures: pluggable styles; matplotlib first, ROOT-style (mplhep look, no real ROOT) and office-like later.
   Changed 2026-12-08 (Andi): real ROOT export via PyROOT instead of the mplhep look.
+  Added 2026-12-20 (Andi): a `paw` style with real PAW output, run from the native
+  jeffersonlab/cernlib Docker image (no image of our own).
 - Text: LLM-generated. Default provider is a local coding agent driven over ACP (Agent Client Protocol); direct API as a fallback; MCP sampling optional. Perdix also offers an MCP server so agents can call it.
 - Repo home: `github.com/niaux-dev` is the organization for all Daedalus repositories.
 - Truth is about data, not layout: no page/bbox truth.
