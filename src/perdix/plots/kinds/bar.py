@@ -65,7 +65,6 @@ def bar_facts(spec: PlotSpec, data: dict) -> dict:
     data_format="JSON: categories (n), groups {name: values (n)}; quantity, unit and mode in the spec's extra",
     facts=bar_facts,
     file_format="json",
-    styles=("matplotlib", "root", "paw"),
 )
 def make_bar(fig_id: str, rng: np.random.Generator) -> tuple[PlotSpec, dict]:
     cname, pool = CATEGORY_SETS[int(rng.integers(len(CATEGORY_SETS)))]

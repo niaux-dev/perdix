@@ -32,7 +32,7 @@ def draw_band(m, spec, data, rng, ctx):
         area_fill(m, st)
         m(f"fa {2 * n + 1} {px} {py}")
         if outline:
-            m("igset plci 1", "igset ltyp 1", "igset lwid 1", f"pl {2 * n + 1} {px} {py}")
+            m("igset plci 1", "igset ltyp 1", "igset lwid 1", f"pline {2 * n + 1} {px} {py}")
         lt = 1 if ctx["colour"] else LINE_TYPES[i % len(LINE_TYPES)]
         y = m.vector(data[s.name], "y")
         m(f"igset plci {ci}", f"igset ltyp {lt}", f"igset lwid {lw}", f"graph {n} {x} {y} 'L'")

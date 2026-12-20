@@ -149,7 +149,11 @@ title under the x axis and `ZONE` panels are typical.
   `figNN.kumac` with the data inline, the EPS as `figNN.eps`.
 - PRs: **P1** runner, macro writer, hist1d / line / markers, CI job `paw` (done in the first
   PR). **P2** scatter, hist_stacked (hatched and filled), bar, band, profile, ratio (done in the second PR: stacked = HISTOGRAM/OPERATIONS/ADD, hatching on a white underlay; horizontal bars as FA boxes since HPLOT has no HBAR; ratio = two frames via ZONE 1 1 1 S). **P3**
-  hist2d (box/col/cont), contour, matrix, multipanel (`ZONE`), twin_y, pie. **P4** more PAW
+  hist2d, contour, matrix, multipanel, twin_y, pie (done in the third PR: hist2d as 2DHISTO
+  BOX/COL/COLZ, or fill-area cells where HBOOK has no 2D histogram (variable or log bins);
+  contour lines from contourpy drawn as polylines / nested fill areas, as MINUIT contours
+  were; matrix as filled boxes + ITX values; multipanel with `ZONE`; twin_y with the right
+  axis drawn by hand; pie with PIE in cm, counter-clockwise from 3 o'clock). **P4** more PAW
   variants and LEGO/SURF views (truth only; no extractor yet).
 
 ### 3.3 Data → tables

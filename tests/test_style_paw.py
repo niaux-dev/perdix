@@ -44,9 +44,22 @@ def test_paw_is_available_where_required():
         assert available(), "PERDIX_REQUIRE_PAW is set but neither pawX11 nor Docker/Podman is here"
 
 
-def test_paw_kinds():
-    assert {"hist1d", "line", "markers", "scatter", "hist_stacked", "bar", "band", "profile",
-            "ratio"} <= set(KINDS)
+def test_paw_draws_every_kind():
+    from perdix.plots.styles.paw import DRAWERS, _load_drawers
+    _load_drawers()
+    every = {g.kind for g in all_plot_generators()}
+    assert set(KINDS) == every
+    assert set(DRAWERS) == every
+
+
+def test_paw_error_messages_are_caught():
+    """PAW carries on after a bad command (an ambiguous abbreviation such as PL, an unknown
+    IGSET option), leaving a figure without that part: the style treats those as errors."""
+    from perdix.plots.styles.paw import _PAW_ERROR
+    for line in [" *** Ambiguous command pl. Possible commands are :",
+                 " ***** ERROR in IGSET : Unavailable option", " *** Unknown command: hplo"]:
+        assert _PAW_ERROR.search(line), line
+    assert not _PAW_ERROR.search(' *** No default PAWLOGON file "/root/.pawlogon.kumac" found')
 
 
 @needs_paw
@@ -108,6 +121,22 @@ def test_macro_holds_the_drawn_numbers(tmp_path):
     ys = [v for k, v in vecs.items() if re.fullmatch(r"y\d+", k)]
     for s, y in zip(spec.series, ys):
         assert np.array_equal(np.float32(y), np.float32(data[s.name]))
+
+
+@needs_paw
+def test_hist2d_macro_holds_the_counts(tmp_path):
+    """hist2d with equal bins: a 2D histogram filled from one vector, x running fastest."""
+    gen = get_plot_generator("hist2d")
+    for seed in range(12):
+        b = generate_plot(seed, "hist2d", tmp_path / f"s{seed}", style="paw")
+        if _figure(b)["style_choices"]["drawn_as"] != "histogram":
+            continue
+        _, data = gen.make("fig01", Streams(seed).get("fig01/data"))
+        vecs = _vectors((b / _figure(b)["files"]["kumac"]).read_text())
+        counts = next(v for k, v in vecs.items() if k.startswith("c"))
+        assert counts == list(map(float, np.asarray(data["counts"]).T.ravel()))
+        return
+    pytest.fail("seeds 0-11 gave no hist2d drawn as a histogram")
 
 
 @needs_paw

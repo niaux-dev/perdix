@@ -13,7 +13,13 @@ from perdix.plots.styles.paw import (area_fill, axis_titles, drawer, fill_record
                                      fmt, hist_fill, paw_text)
 
 
-@drawer("bar")
+def _margins(spec, data, software, rng):
+    if spec.extra.get("orientation") == "horizontal":      # category names on the y axis
+        return {"y_chars": max(len(paw_text(str(c), software)) for c in data["categories"])}
+    return {}
+
+
+@drawer("bar", margins=_margins)
 def draw_bar(m, spec, data, rng, ctx):
     value_labels = bool(rng.random() < 0.3)
     outline = bool(rng.random() < 0.5)
@@ -60,7 +66,7 @@ def draw_bar(m, spec, data, rng, ctx):
                 area_fill(m, st)
                 m(f"fa 5 {bx} {by}")
                 if outline or st["kind"] == "hatch":
-                    m("igset plci 1", f"pl 5 {bx} {by}")
+                    m("igset plci 1", f"pline 5 {bx} {by}")
         m("igset fais 0")
     else:
         ch["drawn_as"] = "histogram B"
