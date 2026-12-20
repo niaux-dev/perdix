@@ -17,7 +17,7 @@ import shutil
 import numpy as np
 import pytest
 
-from kind_checks import check_mneme_item, load_data
+from kind_checks import GALLERY_EXAMPLES, check_mneme_item, export_to_gallery, load_data
 
 from perdix.config import Config
 from perdix.generate import generate
@@ -53,8 +53,10 @@ def test_paw_kinds():
 @pytest.mark.parametrize("kind", KINDS)
 def test_paw_style_files_truth_and_page(kind, tmp_path):
     gen = get_plot_generator(kind)
-    for seed in range(4):
+    bundles = []
+    for seed in range(GALLERY_EXAMPLES):
         bundle = generate_plot(seed, kind, tmp_path / f"s{seed}", style="paw")
+        bundles.append(bundle)
         fig = _figure(bundle)
         assert fig["style"] == "paw"
         assert set(fig["files"]) == set(FILES)
@@ -70,6 +72,8 @@ def test_paw_style_files_truth_and_page(kind, tmp_path):
         check_mneme_item(bundle, fig, spec, data, seed)
     mpl = _figure(generate_plot(0, kind, tmp_path / "mpl"))
     assert mpl["mneme"]["id"] == _figure(tmp_path / "s0" / f"plot_{kind}_000000")["mneme"]["id"]
+    # every check above passed: these bundles are the kind's paw examples in the gallery
+    export_to_gallery("plots", kind, bundles, "tests/test_style_paw.py", style="paw")
 
 
 @needs_paw

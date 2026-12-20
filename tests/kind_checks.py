@@ -24,20 +24,26 @@ FACT_KEYS = {"id", "kind", "subject", "statements", "abstract", "caption", "quot
 
 # CI sets PERDIX_GALLERY_DIR; the first GALLERY_EXAMPLES bundles each kind's test checked are
 # copied there, and the Pages workflow builds the gallery site from them (tools/build_gallery.py).
+# Matplotlib (the default style) goes to <dir>/<category>/<kind>/, every other figure style to
+# <dir>/styles/<style>/<category>/<kind>/ (the root and paw CI jobs upload their own folders).
 GALLERY_EXAMPLES = 5
+DEFAULT_STYLE = "matplotlib"
 
 
-def export_to_gallery(category: str, kind: str, bundles: list[Path], test: str) -> None:
+def export_to_gallery(category: str, kind: str, bundles: list[Path], test: str,
+                      style: str = DEFAULT_STYLE) -> None:
     root = os.environ.get("PERDIX_GALLERY_DIR")
     if not root:
         return
-    dest = Path(root) / category / kind
+    base = Path(root) if style == DEFAULT_STYLE else Path(root) / "styles" / style
+    dest = base / category / kind
     shutil.rmtree(dest, ignore_errors=True)
     dest.mkdir(parents=True)
     for b in bundles[:GALLERY_EXAMPLES]:
         shutil.copytree(b, dest / b.name)
     (dest / "source.json").write_text(json.dumps(
-        {"test": test, "examples": [b.name for b in bundles[:GALLERY_EXAMPLES]]}, indent=2) + "\n")
+        {"test": test, "style": style, "examples": [b.name for b in bundles[:GALLERY_EXAMPLES]]},
+        indent=2) + "\n")
 
 
 def load_data(path: Path) -> dict:

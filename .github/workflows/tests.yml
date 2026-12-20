@@ -40,7 +40,14 @@ jobs:
       - name: pytest (every plot kind drawn by ROOT; fails if ROOT is missing)
         env:
           PERDIX_REQUIRE_ROOT: "1"
+          PERDIX_GALLERY_DIR: ${{ github.workspace }}/gallery
         run: pytest -q -rs tests/test_style_root.py
+      - name: Upload the ROOT gallery examples the tests checked
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-root
+          path: gallery/
+          retention-days: 14
 
   paw:
     name: paw figure style (real PAW, jeffersonlab/cernlib image)
@@ -59,7 +66,14 @@ jobs:
       - name: pytest (PAW kinds; fails if PAW cannot run)
         env:
           PERDIX_REQUIRE_PAW: "1"
+          PERDIX_GALLERY_DIR: ${{ github.workspace }}/gallery
         run: pytest -q -rs tests/test_style_paw.py
+      - name: Upload the PAW gallery examples the tests checked
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-paw
+          path: gallery/
+          retention-days: 14
 
   latex:
     name: papers with LaTeX (vector + raster PDFs)
@@ -107,7 +121,7 @@ jobs:
 
   pages:
     name: gallery site (GitHub Pages)
-    needs: [unit, latex]
+    needs: [unit, latex, root, paw]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -119,13 +133,23 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -e ".[gallery]"
+      # matplotlib examples land in gallery/<category>/, the ROOT and PAW ones in gallery/styles/<style>/
       - uses: actions/download-artifact@v4
         with:
           name: gallery
           path: gallery/
+      - uses: actions/download-artifact@v4
+        with:
+          name: gallery-root
+          path: gallery/
+      - uses: actions/download-artifact@v4
+        with:
+          name: gallery-paw
+          path: gallery/
       - name: Build the site from the tests' outputs
         run: >
-          python tools/build_gallery.py --strict --gallery gallery/ --out _site/
+          python tools/build_gallery.py --strict --require-style root --require-style paw
+          --gallery gallery/ --out _site/
           --commit "$GITHUB_SHA"
           --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
       - uses: actions/upload-pages-artifact@v3

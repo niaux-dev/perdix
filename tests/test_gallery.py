@@ -75,3 +75,58 @@ def test_every_generator_has_a_gallery_test():
         path = ROOT / "tests" / name
         assert path.exists(), f"missing {name}"
         assert call in path.read_text(), f"{name} does not call {call})"
+
+
+def _fake_style_export(bundles, gallery, style, kind="line"):
+    """Export matplotlib bundles as if a style test had written them (no ROOT/PAW needed)."""
+    export_to_gallery("plots", kind, bundles, f"tests/test_style_{style}.py", style=style)
+    src = gallery / "styles" / style / "plots" / kind / "source.json"
+    assert json.loads(src.read_text())["style"] == style
+
+
+def test_gallery_style_panels(tmp_path, monkeypatch):
+    """Kinds with examples in several styles get one panel per style, switched by the chips and
+    by the page-wide switch; styles without examples are shown but not switchable."""
+    gallery = tmp_path / "gallery"
+    monkeypatch.setenv("PERDIX_GALLERY_DIR", str(gallery))
+    bundles = [generate_plot(s, "line", tmp_path / "b") for s in range(GALLERY_EXAMPLES)]
+    export_to_gallery("plots", "line", bundles, "tests/test_plot_line.py")
+    _fake_style_export(bundles, gallery, "root")
+    _fake_style_export(bundles, gallery, "paw")
+
+    builder = _builder()
+    index = builder.build(gallery, tmp_path / "site")
+    page = index.read_text()
+    line = page[page.index('id="plots-line"'):page.index('id="plots-markers"')]
+    for style in ("matplotlib", "root", "paw"):
+        assert f'<div class="panel" data-style="{style}"' in line
+        assert f'class="chip style" data-style="{style}"' in line
+    assert line.count(" hidden>") == 2  # matplotlib shown first
+    assert line.index('data-style="matplotlib"') < line.index('data-style="root"') < line.index('data-style="paw"')
+    assert "tests/test_style_root.py" in line and "tests/test_style_paw.py" in line
+    assert page.count('<article class="pcard"') == 3 * GALLERY_EXAMPLES
+    for style in ("root", "paw"):
+        assert f'href="examples/{style}/plots/line/plot_line_000000/figures/fig01.png"' in page
+        assert (index.parent / f"examples/{style}/plots/line/plot_line_000000/figures/fig01.png").exists()
+    # page-wide switch with the number of kinds per style, and the script that drives it
+    sw = page[page.index('<div class="switch"'):]
+    for style, title in (("matplotlib", "matplotlib"), ("root", "ROOT"), ("paw", "PAW")):
+        assert f'data-style="{style}" aria-pressed="{str(style == "matplotlib").lower()}">{title} <span>1</span>' in sw
+    assert "URLSearchParams" in page
+    # a kind with only matplotlib examples: its root chip is shown, without a panel or a button
+    hist = page[page.index('id="plots-hist1d"'):]
+    hist = hist[:hist.index("</article>")]
+    assert 'class="chip style"' not in hist and 'class="chip nodata"' in hist
+
+    # strict: required styles must cover every kind that declares them
+    with pytest.raises(SystemExit, match=r"plots/hist1d \[root\]"):
+        builder.build(gallery, tmp_path / "site2", strict=True, styles=["root"])
+
+
+def test_gallery_without_other_styles_has_no_switch(tmp_path, monkeypatch):
+    gallery = tmp_path / "gallery"
+    monkeypatch.setenv("PERDIX_GALLERY_DIR", str(gallery))
+    bundles = [generate_plot(s, "line", tmp_path / "b") for s in range(GALLERY_EXAMPLES)]
+    export_to_gallery("plots", "line", bundles, "tests/test_plot_line.py")
+    page = _builder().build(gallery, tmp_path / "site").read_text()
+    assert '<div class="switch"' not in page and 'class="chip style"' not in page
