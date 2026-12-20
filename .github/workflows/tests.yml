@@ -42,6 +42,25 @@ jobs:
           PERDIX_REQUIRE_ROOT: "1"
         run: pytest -q -rs tests/test_style_root.py
 
+  paw:
+    name: paw figure style (real PAW, jeffersonlab/cernlib image)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Xvfb and Ghostscript on the host (PAW runs in Docker)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb ghostscript
+      - run: pip install -e ".[dev]"
+      - name: pytest (PAW kinds; fails if PAW cannot run)
+        env:
+          PERDIX_REQUIRE_PAW: "1"
+        run: pytest -q -rs tests/test_style_paw.py
+
   latex:
     name: papers with LaTeX (vector + raster PDFs)
     runs-on: ubuntu-latest

@@ -15,6 +15,9 @@ STYLES = {
     "matplotlib": "available",
     "root": "available with PyROOT (`pip install 'perdix[root]'`): drawn by real ROOT, "
             "saved as PDF, SVG, PNG and a .root file with the canvas and its objects",
+    "paw": "available with PAW (`pawX11` on PATH, or Docker/Podman with the jeffersonlab/cernlib "
+           "image): drawn by real PAW (CERNLIB) from a KUMAC macro, saved as EPS (HIGZ), PDF, PNG "
+           "and the macro",
 }
 PLANNED_STYLES = {
     "office": "Excel/PowerPoint-like charts",

@@ -69,11 +69,11 @@ Each paper lands in `out/paper_<seed>/`:
 | `data/figNN.csv`, `specs/figNN.json` | exact plotted data and the plot spec |
 | `data/tabNN.csv`, `specs/tabNN.json` | table cells as printed, plus raw values |
 | `mneme/figNN.mneme.json` or `.parquet` | the figure as a Mneme item (see below) |
-| `figures/figNN.pdf`, `.png` | rendered figures (`root` style: also `.svg` and `.root`) |
+| `figures/figNN.pdf`, `.png` | rendered figures (`root` style: also `.svg` and `.root`; `paw` style: also `.eps` and `.kumac`) |
 | `latex/` | `main_vector.tex`, `main_raster.tex`, table sources |
 | `paper_vector.pdf`, `paper_raster.pdf` | the two paper variants |
 
-### Figure styles: matplotlib and real ROOT
+### Figure styles: matplotlib, real ROOT and real PAW
 
 Figures are drawn by a pluggable figure style; the truth (data, spec, Mneme item) does not
 depend on it. `matplotlib` is the default. `root` draws every plot kind with real ROOT through
@@ -91,6 +91,32 @@ ROOT's own output is kept, with three changes for reproducible files: the PDF pa
 canvas (ROOT prints on an A4 sheet, the canvas in ROOT's CropBox), the PDF/SVG creation dates
 are fixed and the `.root` file is written with ROOT's `reproducible` option. The same seed
 gives the same bytes.
+
+`paw` draws with real PAW, CERNLIB's Physics Analysis Workstation (kinds `hist1d`, `line`,
+`markers` so far). Perdix writes a KUMAC macro the way a PAW user would type it (data inline,
+HISTOGRAM/PLOT, NULL + GRAPH, HPLOT/ERRORS, ATITLE, a hand-drawn key), runs
+`pawX11 -w 1 -b` on it, and keeps what PAW (HIGZ) writes: Encapsulated PostScript, turned into
+PDF and PNG by Ghostscript, plus the macro. The style varies what PAW figures look like: HIGZ
+software fonts (text drawn as stroked lines, no glyphs) or PostScript fonts, black and white
+with hatching or colour, the statistics box, the histogram title under the x axis, the
+picture box and a date stamp. Labels are written as in PAW: `(GeV)` for `[GeV]`, `?bias!` for
+a subscript. PAW keeps numbers in single precision, so drawn values are the truth in float32.
+
+PAW comes from `pawX11` on PATH (e.g. Debian's `paw` package), or else from Docker/Podman
+with Jefferson Lab's unmodified CERNLIB image, pinned by digest: `jeffersonlab/cernlib:2026`
+on arm64 (Apple Silicon, native) and `:2023` on amd64. Each figure is a `docker exec` into a
+running container (well under a second). PAW needs an X display even in batch mode (hatched
+fills and PostScript fonts crash without one): on a Linux host with `Xvfb` Perdix starts it
+there, mounts its socket and runs one container per process; otherwise (macOS) it installs
+Xvfb, X bitmap fonts and Ghostscript in the container with dnf (about a minute) and keeps
+that container (`perdix-paw-<hash>`) running for later calls; `docker rm -f` it when done. Ghostscript
+on the host is used when `gs` is on PATH. Macros run in `~/.cache/perdix/paw`
+(`PERDIX_PAW_WORK`), which is mounted into the container.
+
+```bash
+perdix plot --kind hist1d --style paw --seed 1 --out out/
+PERDIX_PAW_TESTS=1 pytest tests/test_style_paw.py      # the PAW tests (skipped otherwise)
+```
 
 ### Mneme items and catalogue
 
@@ -120,7 +146,8 @@ Tables are not Mneme items yet (Mneme v1 has plots only).
    with `@register_plot(...)`. Modules in that folder are loaded automatically.
 2. `src/perdix/plots/styles/matplotlib/kinds/<kind>.py` and `src/perdix/plots/styles/root/kinds/<kind>.py`:
    the drawers, registered with `@drawer("<kind>")` (`tests/test_style_root.py` checks every
-   kind with ROOT).
+   kind with ROOT). Where PAW has a way to draw the kind, also
+   `src/perdix/plots/styles/paw/kinds/<kind>.py` and `"paw"` in the kind's `styles`.
 3. A converter to Mneme (description + long table) in `CONVERTERS` in `src/perdix/truth/to_mneme.py`.
 4. `tests/test_plot_<kind>.py`: call `check_plot_kind("<kind>", tmp_path)` (saved data is exact,
    files are valid, same seed gives the same bytes, works inside a paper) plus checks for the kind.
@@ -128,4 +155,4 @@ Tables are not Mneme items yet (Mneme v1 has plots only).
    `perdix list --markdown > docs/generators.md`.
 
 CI (`.github/workflows/tests.yml`) runs the tests on Python 3.10-3.13, once more with
-LaTeX installed so the PDF tests run too, and once with PyROOT for the `root` style; it uploads a small sample corpus as an artifact.
+LaTeX installed so the PDF tests run too, and once with PyROOT for the `root` style and once with PAW (Docker) for the `paw` style; it uploads a small sample corpus as an artifact.

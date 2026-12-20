@@ -46,7 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     catalogue(p)
     p.add_argument("--kind", default="line", help="plot kind, see `perdix list`")
     p.add_argument("--style", default="matplotlib",
-                   help="figure style: matplotlib, or root (real ROOT output, needs PyROOT)")
+                   help="figure style: matplotlib, root (real ROOT output, needs PyROOT) or paw "
+                        "(real PAW output, needs pawX11 or Docker)")
     p.add_argument("--dpi", type=int, default=150)
 
     t = sub.add_parser("table", help="generate single tables with their truth (no paper)")
