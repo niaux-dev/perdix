@@ -11,12 +11,14 @@ Where PAW comes from, in this order:
 2. Docker (or Podman) with Jefferson Lab's CERNLIB image, unmodified
    (https://hub.docker.com/r/jeffersonlab/cernlib), pinned by digest: the `2026` tag on arm64
    (Apple Silicon, runs natively) and the `2023` tag on amd64. `PERDIX_PAW_IMAGE` overrides.
-   One container is started per Perdix process (named perdix-paw-<pid>) and every figure
-   is a `docker exec` into it, so a figure costs well under a second. The X server:
-   - on a Linux host with Xvfb installed (CI, cloud), Perdix starts Xvfb on the host and
-     mounts its socket into the container;
-   - otherwise (macOS), Xvfb is installed inside the container with dnf when the container
-     starts (about a minute, once per process; needs network).
+   Every figure is a `docker exec` into a running container, so a figure costs well under
+   a second. The X server:
+   - on a Linux host with Xvfb installed (CI, cloud), Perdix starts Xvfb on the host, mounts
+     its socket into the container and runs one container per process (removed at exit);
+   - otherwise (macOS), Xvfb and X bitmap fonts (PostScript text fonts crash PAW without
+     them) are installed inside the container with dnf (about a minute, needs network), and
+     that container (perdix-paw-<hash>) is kept running for later Perdix processes. Remove
+     it with `docker rm -f` when done.
    The macro's directory must be under the work root (`PERDIX_PAW_WORK`, default
    ~/.cache/perdix/paw), which is mounted into the container at the same path.
 
@@ -27,6 +29,7 @@ container (installed there with dnf like Xvfb).
 from __future__ import annotations
 
 import atexit
+import hashlib
 import os
 import platform
 import shutil
@@ -39,7 +42,6 @@ IMAGES = {
     "arm64": "jeffersonlab/cernlib:2026@sha256:8eba7ce8f7b40ba5bebd9dfc522750065cc05a5dbba71fe3b2771c9fae8fbf65",
     "amd64": "jeffersonlab/cernlib:2023@sha256:53324ed92644e3d001dd5d525387971c7e5c6bf55b728a5ccc853861652befff",
 }
-CONTAINER_PACKAGES = ["xorg-x11-server-Xvfb", "ghostscript"]
 CONTAINER_DISPLAY = ":77"
 
 
@@ -103,7 +105,6 @@ class PawRunner:
         self.container = None
         self.image = None
         self._host_x = _HostXvfb()
-        self._container_has_x = False
         self._container_has_gs = False
 
     # -- setup -------------------------------------------------------------------------
@@ -133,10 +134,19 @@ class PawRunner:
 
     def _start_container(self) -> None:
         root = work_root()
-        name = f"perdix-paw-{os.getpid()}"
+        host_x = platform.system() == "Linux" and shutil.which("Xvfb")
+        if not host_x:
+            # macOS etc.: Xvfb, fonts and gs are installed in the container (about a minute),
+            # so one container is kept and shared by later Perdix processes
+            name = f"perdix-paw-{hashlib.sha1(f'{self.image}|{root}'.encode()).hexdigest()[:10]}"
+            if self._running(name):
+                self.container = name
+                self._container_setup()          # quick when done before
+                return
+        else:
+            name = f"perdix-paw-{os.getpid()}"
         cmd = [self.engine, "run", "-d", "--rm", "--name", name,
                "-v", f"{root}:{root}", "-e", "HOME=/tmp"]
-        host_x = platform.system() == "Linux" and shutil.which("Xvfb")
         if host_x:
             display = os.environ.get("DISPLAY") if os.environ.get("PERDIX_PAW_HOST_DISPLAY") else None
             display = display or self._host_x.start()
@@ -146,27 +156,39 @@ class PawRunner:
         cmd += [self.image, "sleep", "infinity"]
         r = _run(cmd, timeout=1800)
         if r.returncode != 0:
+            if not host_x and self._running(name):      # another process started it meanwhile
+                self.container = name
+                self._container_setup()
+                return
             raise PawError(f"could not start the PAW container: {r.stderr.strip()}")
         self.container = name
-        atexit.register(self._stop_container)
-        if not host_x:
+        if host_x:
+            atexit.register(self._stop_container)
+        else:
             self._container_setup()
-        self._container_has_x = True
+
+    def _running(self, name: str) -> bool:
+        r = _run([self.engine, "inspect", "-f", "{{.State.Running}}", name], timeout=60)
+        return r.returncode == 0 and r.stdout.strip() == "true"
 
     def _container_setup(self) -> None:
-        """Xvfb (and Ghostscript) inside the container, for hosts without Xvfb (macOS)."""
-        missing = [p for p, exe in zip(CONTAINER_PACKAGES, ("Xvfb", "gs"))
-                   if self._exec(["sh", "-c", f"command -v {exe}"]).returncode != 0]
+        """Xvfb, X bitmap fonts (PostScript text fonts crash PAW without them) and Ghostscript
+        inside the container, for hosts without Xvfb (macOS). Kept for later processes."""
+        checks = {"xorg-x11-server-Xvfb": "command -v Xvfb", "ghostscript": "command -v gs",
+                  "xorg-x11-fonts-75dpi": "test -d /usr/share/X11/fonts/75dpi"}
+        missing = [p for p, test in checks.items() if self._exec(["sh", "-c", test]).returncode != 0]
         if missing:
             r = self._exec(["dnf", "install", "-y", "-q", *missing], timeout=900)
             if r.returncode != 0:
                 raise PawError(f"could not install {missing} in the PAW container: {r.stderr[-2000:]}")
-        self._exec(["sh", "-c", f"nohup Xvfb {CONTAINER_DISPLAY} -screen 0 1280x1024x24 -nolisten tcp "
-                    ">/dev/null 2>&1 &"])
-        for _ in range(50):
-            if self._exec(["test", "-e", f"/tmp/.X11-unix/X{CONTAINER_DISPLAY[1:]}"]).returncode == 0:
-                break
-            time.sleep(0.1)
+        sock = f"/tmp/.X11-unix/X{CONTAINER_DISPLAY[1:]}"
+        if self._exec(["test", "-e", sock]).returncode != 0:
+            self._exec(["sh", "-c", f"nohup Xvfb {CONTAINER_DISPLAY} -screen 0 1280x1024x24 -nolisten tcp "
+                        ">/dev/null 2>&1 &"])
+            for _ in range(100):
+                if self._exec(["test", "-e", sock]).returncode == 0:
+                    break
+                time.sleep(0.1)
         self._container_has_gs = True
 
     def _stop_container(self) -> None:

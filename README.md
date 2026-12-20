@@ -104,11 +104,12 @@ a subscript. PAW keeps numbers in single precision, so drawn values are the trut
 
 PAW comes from `pawX11` on PATH (e.g. Debian's `paw` package), or else from Docker/Podman
 with Jefferson Lab's unmodified CERNLIB image, pinned by digest: `jeffersonlab/cernlib:2026`
-on arm64 (Apple Silicon, native) and `:2023` on amd64. One container runs per Perdix
-process; each figure is a `docker exec` (well under a second). PAW needs an X display even in
-batch mode (hatched fills crash without one): on a Linux host with `Xvfb` Perdix starts it
-there and mounts its socket, otherwise (macOS) it installs Xvfb and Ghostscript in the
-container with dnf when the container starts (about a minute, once per process). Ghostscript
+on arm64 (Apple Silicon, native) and `:2023` on amd64. Each figure is a `docker exec` into a
+running container (well under a second). PAW needs an X display even in batch mode (hatched
+fills and PostScript fonts crash without one): on a Linux host with `Xvfb` Perdix starts it
+there, mounts its socket and runs one container per process; otherwise (macOS) it installs
+Xvfb, X bitmap fonts and Ghostscript in the container with dnf (about a minute) and keeps
+that container (`perdix-paw-<hash>`) running for later calls; `docker rm -f` it when done. Ghostscript
 on the host is used when `gs` is on PATH. Macros run in `~/.cache/perdix/paw`
 (`PERDIX_PAW_WORK`), which is mounted into the container.
 
