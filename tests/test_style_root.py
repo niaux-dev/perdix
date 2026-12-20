@@ -17,7 +17,7 @@ if os.environ.get("PERDIX_REQUIRE_ROOT"):
 else:
     ROOT = pytest.importorskip("ROOT")
 
-from kind_checks import check_mneme_item, load_data  # noqa: E402
+from kind_checks import GALLERY_EXAMPLES, check_mneme_item, export_to_gallery, load_data  # noqa: E402
 
 from perdix.config import Config  # noqa: E402
 from perdix.generate import generate  # noqa: E402
@@ -41,8 +41,10 @@ def test_every_plot_kind_can_be_drawn_by_root():
 @pytest.mark.parametrize("kind", KINDS)
 def test_root_style_files_truth_and_page(kind, tmp_path):
     gen = get_plot_generator(kind)
-    for seed in range(3):
+    bundles = []
+    for seed in range(GALLERY_EXAMPLES):
         bundle = generate_plot(seed, kind, tmp_path / f"s{seed}", style="root")
+        bundles.append(bundle)
         fig = _figure(bundle)
         assert fig["style"] == "root"
         assert set(fig["files"]) == set(FILES)
@@ -60,6 +62,8 @@ def test_root_style_files_truth_and_page(kind, tmp_path):
         check_mneme_item(bundle, fig, spec, data, seed)
     mpl = _figure(generate_plot(0, kind, tmp_path / "mpl"))
     assert mpl["mneme"]["id"] == _figure(tmp_path / "s0" / f"plot_{kind}_000000")["mneme"]["id"]
+    # every check above passed: these bundles are the kind's root examples in the gallery
+    export_to_gallery("plots", kind, bundles, "tests/test_style_root.py", style="root")
 
 
 @pytest.mark.parametrize("kind", KINDS)

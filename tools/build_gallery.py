@@ -15,6 +15,11 @@ Every example that carries a Mneme item (plots, since v1 of the Mneme output) is
 Polyidus flip card: the figure on the front, the item's Mneme record on the back, turned by the
 Polyidus icon. Polyidus is a gallery-only dependency (`pip install -e ".[gallery]"`); the
 generator itself does not import it.
+
+Figure styles: matplotlib examples come from the kind tests (<gallery>/<category>/<kind>/),
+the other styles from their style tests (<gallery>/styles/<style>/<category>/<kind>/, written
+by the `root` and `paw` CI jobs). Each kind card has one panel per style that has examples,
+and the style chips switch between them; the switch at the top switches every card at once.
 """
 
 from __future__ import annotations
@@ -36,6 +41,13 @@ from perdix.tables.registry import TABLE_GENERATORS
 ASSETS = Path(__file__).resolve().parent.parent / "site" / "assets"
 REPO = "https://github.com/niaux-dev/perdix"
 EXAMPLES = 5  # per kind; tests/kind_checks.py exports this many (GALLERY_EXAMPLES)
+DEFAULT_STYLE = "matplotlib"  # every kind has it; the kind tests export it
+STYLE_TITLES = {"matplotlib": "matplotlib", "root": "ROOT", "paw": "PAW", "latex": "LaTeX"}
+STYLE_ORDER = ["matplotlib", "root", "paw"]
+
+
+def _style_title(style: str) -> str:
+    return STYLE_TITLES.get(style, style)
 
 
 def categories() -> list[dict]:
@@ -92,62 +104,102 @@ def _example(bundle: Path, rel_root: str) -> dict | None:
             "base": rel_root.rsplit("/", 1)[0]}
 
 
-def collect(gallery: Path, out: Path) -> dict:
-    """Copy exported bundles into the site; return {category: {kind: {test, examples}}}."""
-    found: dict = {}
-    if not gallery.is_dir():
-        return found
-    for cat_dir in sorted(p for p in gallery.iterdir() if p.is_dir()):
+def _collect_style(root: Path, out: Path, style: str, found: dict) -> None:
+    """Copy one style's exported bundles (<root>/<category>/<kind>/) into the site."""
+    site = "examples" if style == DEFAULT_STYLE else f"examples/{style}"
+    for cat_dir in sorted(p for p in root.iterdir() if p.is_dir() and p.name != "styles"):
         for kind_dir in sorted(p for p in cat_dir.iterdir() if p.is_dir()):
             src = json.loads((kind_dir / "source.json").read_text())
             examples = []
             for name in src["examples"]:
-                dest = out / "examples" / cat_dir.name / kind_dir.name / name
+                rel = f"{site}/{cat_dir.name}/{kind_dir.name}/{name}"
+                dest = out / rel
                 shutil.copytree(kind_dir / name, dest, dirs_exist_ok=True)
-                ex = _example(dest, f"examples/{cat_dir.name}/{kind_dir.name}/{name}")
+                ex = _example(dest, rel)
                 if ex:
                     examples.append(ex)
-            found.setdefault(cat_dir.name, {})[kind_dir.name] = {"test": src["test"],
-                                                                  "examples": examples}
+            found.setdefault(cat_dir.name, {}).setdefault(kind_dir.name, {})[style] = {
+                "test": src["test"], "examples": examples}
+
+
+def collect(gallery: Path, out: Path) -> dict:
+    """Copy exported bundles into the site; return {category: {kind: {style: {test, examples}}}}."""
+    found: dict = {}
+    if not gallery.is_dir():
+        return found
+    _collect_style(gallery, out, DEFAULT_STYLE, found)
+    styles = gallery / "styles"
+    if styles.is_dir():
+        for style_dir in sorted(p for p in styles.iterdir() if p.is_dir()):
+            _collect_style(style_dir, out, style_dir.name, found)
     return found
+
+
+def _style_key(style: str) -> tuple:
+    return (STYLE_ORDER.index(style) if style in STYLE_ORDER else len(STYLE_ORDER), style)
 
 
 def _e(s) -> str:
     return html.escape(str(s))
 
 
+def _shots(kind: str, got: dict) -> str:
+    shots = []
+    for ex in got["examples"]:
+        if ex["item"]:
+            shots.append(_flip_card(kind, ex))
+            continue
+        links = " ".join(f'<a href="{_e(v)}">{_e(lbl)}</a>' for lbl, v in ex["links"].items())
+        tip = "; ".join(f"{a}: {b}" for a, b in ex["choices"].items()) if isinstance(
+            ex["choices"], dict) else ""
+        shots.append(
+            f'<figure><a class="shot" href="{_e(ex["img"])}" title="{_e(tip)}">'
+            f'<img loading="lazy" src="{_e(ex["img"])}" alt="{_e(kind)} example, seed {_e(ex["seed"])}"></a>'
+            f'<figcaption><span class="seed">seed {_e(ex["seed"])}</span>{links}</figcaption></figure>')
+    return "".join(shots)
+
+
 def _kind_card(cat: dict, k: dict, got: dict | None) -> str:
+    """A kind with one panel of examples per figure style; the style chips switch panels."""
     kind = k["kind"]
-    chips = "".join(f'<span class="chip">{_e(s)}</span>' for s in k["styles"])
-    chips += "".join(f'<span class="chip planned" title="planned: {_e(v)}">{_e(s)}</span>'
-                     for s, v in cat["styles_planned"].items())
+    got = got or {}
+    shown = sorted((s for s in k["styles"] if got.get(s, {}).get("examples")), key=_style_key)
+    chips = []
+    for s in sorted(k["styles"], key=_style_key):
+        if s in shown and len(shown) > 1:
+            chips.append(f'<button type="button" class="chip style" data-style="{_e(s)}" '
+                         f'aria-pressed="{"true" if s == shown[0] else "false"}" '
+                         f'title="show the {_e(_style_title(s))} examples">{_e(_style_title(s))}</button>')
+        elif s in shown:
+            chips.append(f'<span class="chip">{_e(_style_title(s))}</span>')
+        else:
+            chips.append(f'<span class="chip nodata" title="this style draws the kind, '
+                         f'but the gallery has no examples of it yet">{_e(_style_title(s))}</span>')
+    chips += [f'<span class="chip planned" title="planned: {_e(v)}">{_e(_style_title(s))}</span>'
+              for s, v in cat["styles_planned"].items() if s not in k["styles"]]
     meta = f'<p class="data"><span>saved data</span> {_e(k["data"])}</p>' if k["data"] else ""
-    if got and got["examples"]:
-        test = got["test"]
-        shots = []
-        for ex in got["examples"]:
-            links = " ".join(f'<a href="{_e(v)}">{_e(lbl)}</a>' for lbl, v in ex["links"].items())
-            tip = "; ".join(f"{a}: {b}" for a, b in ex["choices"].items()) if isinstance(
-                ex["choices"], dict) else ""
-            if ex["item"]:
-                shots.append(_flip_card(kind, ex))
-                continue
-            shots.append(
-                f'<figure><a class="shot" href="{_e(ex["img"])}" title="{_e(tip)}">'
-                f'<img loading="lazy" src="{_e(ex["img"])}" alt="{_e(kind)} example, seed {_e(ex["seed"])}"></a>'
-                f'<figcaption><span class="seed">seed {_e(ex["seed"])}</span>{links}</figcaption></figure>')
-        hint = ("Click the Polyidus icon on an example to turn it around and read its "
-                '<a href="https://github.com/niaux-dev/mneme">Mneme</a> record. '
-                if any(ex["item"] for ex in got["examples"]) else "")
-        body = (f'<div class="shots">{"".join(shots)}</div>'
-                f'<p class="source">{hint}Examples are the outputs checked by '
-                f'<a href="{REPO}/blob/main/{_e(test)}"><code>{_e(test)}</code></a> in CI.</p>')
-        status = f'<span class="count">{len(got["examples"])} examples</span>'
+    if shown:
+        panels = []
+        for i, s in enumerate(shown):
+            g = got[s]
+            hint = ("Click the Polyidus icon on an example to turn it around and read its "
+                    '<a href="https://github.com/niaux-dev/mneme">Mneme</a> record. '
+                    if any(ex["item"] for ex in g["examples"]) else "")
+            drawn = f" drawn by {_e(_style_title(s))}" if len(k["styles"]) > 1 else ""
+            panels.append(
+                f'<div class="panel" data-style="{_e(s)}"{"" if i == 0 else " hidden"}>'
+                f'<div class="shots">{_shots(kind, g)}</div>'
+                f'<p class="source">{hint}Examples{drawn} are the outputs checked by '
+                f'<a href="{REPO}/blob/main/{_e(g["test"])}"><code>{_e(g["test"])}</code></a> in CI.</p></div>')
+        body = "".join(panels)
+        n = len(got[shown[0]]["examples"])
+        per = f" per style" if len(shown) > 1 else ""
+        status = f'<span class="count">{n} examples{per}</span>'
     else:
         body = '<p class="empty">No CI examples exported for this kind yet.</p>'
         status = '<span class="count none">no examples yet</span>'
     return (f'<article class="kind" id="{_e(cat["id"])}-{_e(kind)}">'
-            f'<header><h3><code>{_e(kind)}</code></h3>{status}<div class="chips">{chips}</div></header>'
+            f'<header><h3><code>{_e(kind)}</code></h3>{status}<div class="chips">{"".join(chips)}</div></header>'
             f'<p class="desc">{_e(k["description"])}</p>{meta}{body}</article>')
 
 
@@ -180,7 +232,7 @@ def render(found: dict, commit: str, run_url: str) -> str:
     total_kinds = total_ex = 0
     for cat in cats:
         got = found.get(cat["id"], {})
-        n_ex = sum(len(v["examples"]) for v in got.values())
+        n_ex = sum(len(st["examples"]) for v in got.values() for st in v.values())
         total_kinds += len(cat["kinds"])
         total_ex += n_ex
         kinds_nav = "".join(f'<a href="#{cat["id"]}-{_e(k["kind"])}">{_e(k["kind"])}</a>'
@@ -202,24 +254,54 @@ def render(found: dict, commit: str, run_url: str) -> str:
     run_link = f' · <a href="{_e(run_url)}">CI run</a>' if run_url else ""
     return TEMPLATE.format(logo=_logo(), card_assets=polyidus.assets(), nav="".join(nav), sections="".join(sections), kinds=total_kinds,
                            examples=total_ex, ncat=len(cats), built=built,
-                           commit=commit_link, run=run_link, repo=REPO)
+                           commit=commit_link, run=run_link, repo=REPO,
+                           switch=_style_switch(found), script=SCRIPT)
 
 
-def missing(found: dict) -> list[str]:
-    """Registered kinds without EXAMPLES gallery examples, as 'category/kind (n)'."""
+def _style_switch(found: dict) -> str:
+    """The page-wide style switch: one button per style with examples, and how many kinds each has."""
+    counts: dict[str, int] = {}
+    for kinds in found.values():
+        for styles in kinds.values():
+            for s, g in styles.items():
+                if g["examples"]:
+                    counts[s] = counts.get(s, 0) + 1
+    if len(counts) < 2:
+        return ""
+    buttons = "".join(
+        f'<button type="button" data-style="{_e(s)}" aria-pressed="{"true" if s == DEFAULT_STYLE else "false"}">'
+        f'{_e(_style_title(s))} <span>{counts[s]}</span></button>'
+        for s in sorted(counts, key=_style_key))
+    return (f'<div class="switch" role="group" aria-label="Figure style">'
+            f'<span class="label">figure style</span>{buttons}</div>'
+            '<p class="switchnote">Each kind shows the style picked here where it has examples in '
+            'that style; the chips on a card switch that card alone.</p>')
+
+
+def missing(found: dict, styles=()) -> list[str]:
+    """Registered kinds without EXAMPLES gallery examples, as 'category/kind (n)': in the default
+    style for every kind, and in each of `styles` for the kinds that declare that style."""
     out = []
     for cat in categories():
         for k in cat["kinds"]:
-            n = len(found.get(cat["id"], {}).get(k["kind"], {}).get("examples", []))
+            got = found.get(cat["id"], {}).get(k["kind"], {})
+            n = len(got.get(DEFAULT_STYLE, {}).get("examples", []))
             if n < EXAMPLES:
                 out.append(f"{cat['id']}/{k['kind']} ({n})")
+            for s in styles:
+                if s in k["styles"] and s != DEFAULT_STYLE:
+                    n = len(got.get(s, {}).get("examples", []))
+                    if n < EXAMPLES:
+                        out.append(f"{cat['id']}/{k['kind']} [{s}] ({n})")
     return out
 
 
-def build(gallery: Path, out: Path, commit: str = "", run_url: str = "", strict: bool = False) -> Path:
-    """Write the site; with strict, fail unless every registered kind has EXAMPLES examples."""
+def build(gallery: Path, out: Path, commit: str = "", run_url: str = "", strict: bool = False,
+          styles=()) -> Path:
+    """Write the site; with strict, fail unless every registered kind has EXAMPLES examples
+    (in matplotlib, and in each of `styles` that the kind declares)."""
     found = collect(gallery, out)
-    gaps = missing(found)
+    gaps = missing(found, styles)
     if strict and gaps:
         raise SystemExit("gallery incomplete, these kinds' tests exported fewer than "
                          f"{EXAMPLES} examples: " + ", ".join(gaps))
@@ -280,6 +362,19 @@ main {{ padding:24px 0 60px; min-width:0; }}
 .chips {{ margin-left:auto; display:flex; gap:6px; }}
 .chip {{ font-family:var(--mono); font-size:11px; border:1px solid var(--ink); border-radius:99px; padding:1px 8px; }}
 .chip.planned {{ border-style:dashed; color:var(--muted); border-color:var(--muted); }}
+.chip.nodata {{ color:var(--muted); border-color:var(--muted); }}
+button.chip {{ background:none; color:var(--ink); cursor:pointer; font-family:var(--mono); }}
+button.chip:hover {{ border-color:var(--accent); }}
+button.chip[aria-pressed="true"] {{ background:var(--ink); color:var(--paper); border-color:var(--ink); }}
+.switch {{ display:inline-flex; align-items:center; gap:0; margin-top:16px; border:1px solid var(--line); border-radius:6px; overflow:hidden; font-family:var(--mono); font-size:13px; }}
+.switch .label {{ padding:5px 10px; color:var(--muted); border-right:1px solid var(--line); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }}
+.switch button {{ background:none; border:0; border-right:1px solid var(--line); color:var(--ink); font:inherit; padding:5px 12px; cursor:pointer; }}
+.switch button:last-child {{ border-right:0; }}
+.switch button span {{ color:var(--muted); font-size:11px; }}
+.switch button:hover {{ background:var(--card); }}
+.switch button[aria-pressed="true"] {{ background:var(--ink); color:var(--paper); box-shadow:inset 0 -3px 0 var(--accent); }}
+.switch button[aria-pressed="true"] span {{ color:inherit; opacity:.7; }}
+.switchnote {{ font-size:12px !important; margin-top:6px !important; }}
 .desc {{ margin:8px 0 4px; }}
 .data {{ margin:0 0 12px; font-size:13px; color:var(--muted); }}
 .data span {{ font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.08em; margin-right:6px; }}
@@ -311,6 +406,7 @@ body > footer .inner {{ max-width:1240px; margin:0 auto; padding:16px 24px; }}
     <div class="stats"><div><b>{ncat}</b>categories</div><div><b>{kinds}</b>generator kinds</div>
       <div><b>{examples}</b>CI examples</div><span class="rule"></span>
       <div><a href="{repo}">niaux-dev/perdix</a><br><a href="{repo}/blob/main/docs/generators.md">inventory</a></div></div>
+    {switch}
   </div>
 </div></div>
 <div class="layout">
@@ -318,9 +414,44 @@ body > footer .inner {{ max-width:1240px; margin:0 auto; padding:16px 24px; }}
 <main>{sections}</main>
 </div>
 <footer><div class="inner">DAEDALUS · PERDIX — built {built} from {commit}{run}</div></footer>
+{script}
 </body>
 </html>
 """
+
+
+# Style switching: a card's chips show that card's panel for the style; the page-wide switch shows
+# the style on every card that has it (others keep theirs) and is kept in the URL (?style=root)
+# so a link opens the same view. Without JavaScript every card shows its matplotlib panel.
+SCRIPT = """<script>
+(() => {
+  const show = (card, style) => {
+    const panels = card.querySelectorAll(".panel");
+    if (![...panels].some(p => p.dataset.style === style)) return;
+    panels.forEach(p => { p.hidden = p.dataset.style !== style; });
+    card.querySelectorAll("button.chip.style").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.style === style)));
+  };
+  const showAll = (style, keep) => {
+    document.querySelectorAll("article.kind").forEach(c => show(c, style));
+    document.querySelectorAll(".switch button").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.style === style)));
+    if (keep) {
+      const url = new URL(location.href);
+      if (style === "matplotlib") url.searchParams.delete("style"); else url.searchParams.set("style", style);
+      history.replaceState(null, "", url);
+    }
+  };
+  document.addEventListener("click", ev => {
+    const chip = ev.target.closest("button.chip.style");
+    if (chip) { show(chip.closest("article.kind"), chip.dataset.style); return; }
+    const sw = ev.target.closest(".switch button");
+    if (sw) showAll(sw.dataset.style, true);
+  });
+  const start = new URLSearchParams(location.search).get("style");
+  if (start && document.querySelector(`.switch button[data-style="${CSS.escape(start)}"]`)) showAll(start, false);
+})();
+</script>"""
 
 
 def main(argv=None) -> int:
@@ -332,8 +463,11 @@ def main(argv=None) -> int:
     ap.add_argument("--run-url", default="")
     ap.add_argument("--strict", action="store_true",
                     help=f"fail unless every registered kind has {EXAMPLES} examples (CI)")
+    ap.add_argument("--require-style", action="append", default=[], metavar="STYLE",
+                    help="with --strict, also require the examples of this figure style for "
+                         "every kind that declares it (repeatable; CI: root, paw)")
     args = ap.parse_args(argv)
-    print(build(args.gallery, args.out, args.commit, args.run_url, args.strict))
+    print(build(args.gallery, args.out, args.commit, args.run_url, args.strict, args.require_style))
     return 0
 
 
