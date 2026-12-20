@@ -174,10 +174,15 @@ class PawRunner:
             _run([self.engine, "rm", "-f", self.container], timeout=60)
             self.container = None
 
-    def _exec(self, cmd: list[str], cwd: Path | None = None, timeout: float = 120):
+    def _exec(self, cmd: list[str], cwd: Path | None = None, timeout: float = 120,
+              as_user: bool = False):
         base = [self.engine, "exec"]
         if cwd is not None:
             base += ["-w", str(cwd)]
+        if as_user and hasattr(os, "getuid"):
+            # files PAW and gs write in the mounted work root belong to the host user
+            # (as root they could not be changed or removed by Perdix on a Linux host)
+            base += ["-u", f"{os.getuid()}:{os.getgid()}"]
         return _run(base + [self.container] + cmd, timeout=timeout)
 
     # -- running -----------------------------------------------------------------------
@@ -194,7 +199,7 @@ class PawRunner:
         else:
             if work_root() not in macro.parents:
                 raise PawError(f"{macro} is not under the PAW work root {work_root()}")
-            r = self._exec(cmd, cwd=macro.parent, timeout=timeout)
+            r = self._exec(cmd, cwd=macro.parent, timeout=timeout, as_user=True)
         out = r.stdout + r.stderr
         if r.returncode != 0 or "Segmentation violation" in out or "*** Break" in out:
             raise PawError(f"PAW failed on {macro.name}:\n{out[-3000:]}")
@@ -215,7 +220,7 @@ class PawRunner:
                     if r.returncode != 0:
                         raise PawError(f"could not install ghostscript in the PAW container: {r.stderr[-2000:]}")
                 self._container_has_gs = True
-            r = self._exec(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", *args], cwd=cwd)
+            r = self._exec(["gs", "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", *args], cwd=cwd, as_user=True)
         if r.returncode != 0:
             raise PawError(f"ghostscript failed: {r.stdout[-1000:]}{r.stderr[-2000:]}")
 
