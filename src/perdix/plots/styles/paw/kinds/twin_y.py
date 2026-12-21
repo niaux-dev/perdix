@@ -35,6 +35,13 @@ def _ticks(axis: AxisSpec) -> tuple[list[float], list[float], list[str]]:
         major = [10.0 ** e for e in range(e0, e1 + 1) if lo <= 10.0 ** e <= hi]
         minor = [k * 10.0 ** e for e in range(e0, e1 + 1) for k in range(2, 10) if lo <= k * 10.0 ** e <= hi]
         labels = ["1" if v == 1 else ("10" if v == 10 else f"10^{int(round(np.log10(v)))}!") for v in major]
+        if len(major) < 2:          # less than a decade: 1, 2 and 5 times a power of ten, as numbers
+            steps = [k * 10.0 ** e for e in range(e0, e1 + 1) for k in range(1, 10) if lo <= k * 10.0 ** e <= hi]
+            major = [v for v in steps if round(v / 10.0 ** np.floor(np.log10(v) + 1e-9)) in (1, 2, 5)]
+            if len(major) < 2:
+                major = steps
+            minor = [v for v in steps if v not in major]
+            labels = [f"{v:.10g}" for v in major]
         return major, minor, labels
     major = [float(v) for v in MaxNLocator(nbins=6, steps=[1, 2, 2.5, 5, 10]).tick_values(lo, hi)
              if lo - 1e-9 * (hi - lo) <= v <= hi + 1e-9 * (hi - lo)]
@@ -106,7 +113,7 @@ def draw_twin_y(m, spec, data, rng, ctx):
     m(f"igset chhe {fmt(vsiz)}", f"igset txci {ac}", "igset txal 12")
     for v, lab in zip(major, labels):
         m(f"itx {fmt(x1 + ctx['xval'])} {fmt(ypos(v))} '{lab}'")
-    width = max(len(lab.replace("^", "").replace("!", "")) for lab in labels) * 0.85 * ctx["char_w"]
+    width = max((len(lab.replace("^", "").replace("!", "")) for lab in labels), default=1) * 0.85 * ctx["char_w"]
     title = paw_text(y2.label, sw)
     m(f"igset chhe {fmt(asiz)}", "igset tang 90", "igset txal 31",   # turned: the text lies right of the point
       f"itx {fmt(x1 + ctx['xval'] + width + 0.25)} {fmt(fy1)} '{title}'",

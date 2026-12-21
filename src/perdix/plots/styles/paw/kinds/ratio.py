@@ -41,7 +41,7 @@ def draw_ratio(m, spec, data, rng, ctx):
     hist_fill(m, st)
     m("histogram/plot 10", "set htyp 0", "set hcol 1",
       f"set mtyp {mt}", f"set ksiz {fmt(ksiz)}", "set pmci 1", "histogram/plot 20 E S")
-    axis_titles(m, ctx, None, spec.y.label)
+    axis_titles(m, ctx, None, spec.y.label, (left, top_lo, right, top))
     drawn_top = ch["labels_drawn"]
 
     # ratio frame
@@ -62,7 +62,7 @@ def draw_ratio(m, spec, data, rng, ctx):
     rex = m.vector(np.zeros(k), "rex")
     rey = m.vector(rerr[ok], "rey")
     m("set hcol 1", "igset pmci 1", f"hplot/errors {rx} {ry} {rex} {rey} {k} {mt} {fmt(ksiz)}", "set ndvy 510")
-    axis_titles(m, ctx, spec.x.label, ex["ratio_axis"]["label"])
+    axis_titles(m, ctx, spec.x.label, ex["ratio_axis"]["label"], (left, bottom, right, bottom + bot_h))
     ch["labels_drawn"] = {"x": ch["labels_drawn"]["x"], "y": drawn_top["y"],
                           "ratio_y": ch["labels_drawn"]["y"]}
     ctx["frame"] = (left, top_lo, right, top)       # the key goes in the top frame
